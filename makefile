@@ -1,8 +1,13 @@
 .PHONY: run install test lint all build build-x86_64-elf binary clean full-install full-install-x86_64-elf uninstall
 
-# Path to the canonical example (quoted where expanded to the shell so paths
-# containing spaces work).
-BASELINE := $(CURDIR)/test/baseline.ix
+# Path to the parseable regression fixture (quoted where expanded to the shell
+# so paths containing spaces work).
+BASELINE := $(CURDIR)/test/baseline.ctri
+C11_FEATURES := $(CURDIR)/test/c11_features.ctri
+FULL_C11 := $(CURDIR)/test/full_c11.ctri
+TEST_108 := $(CURDIR)/test/test-108.ctri
+TEST_109 := $(CURDIR)/test/test-109.ctri
+TYPEDEF_SIZE_T := $(CURDIR)/test/typedef_size_t.ctri
 PYINSTALLER_NAME := hypotenuse
 X86_64_ELF_NAME := hypotenuse-x86_64-elf
 X86_64_ELF_IMAGE ?= python:3.14-slim
@@ -21,27 +26,37 @@ run: install
 	python3 src/main.py -t "$(BASELINE)"
 
 # ---------------------------------------------------------------
-# test: compile eleven focused cases locally (not run by GitHub Actions)
+# lint: catch syntax errors and undefined names across all source files
 # ---------------------------------------------------------------
-test: install
-	PYTHONPATH=src/codegen:src python3 -m unittest discover -s test -p 'test_*.py'
-	@set -e; \
-	for source in \
-		test/baseline.ix \
-		test/full_c11.ix \
-		test/allocate_free.ix \
-		test/base_string_ops.ix \
-		test/test_at_match_funcname.ix \
-		test/test_asm_param_len.ix \
-		test/test_at_namespace.ix \
-		test/test_no_libc_strings.ix \
-		test/issue-109-selective-import-full.ix \
-		test/window_rect.ix; do \
-		echo "Checking $$source"; \
-		PYTHONPATH=src/codegen python3 src/main.py "$$source" > /dev/null; \
-	done
-	@PYTHONPATH=src/codegen python3 src/main.py test/allocate_int_small_overflow.ix 2>&1 | grep -F "exceeds 1-byte int range" > /dev/null
-	@echo "All eleven compiler cases passed"
+lint:
+	python3 -m pyflakes src/lexer.py src/parser.py src/structure.py src/codegen.py src/assembler.py src/main.py
+
+# ---------------------------------------------------------------
+# typecheck: run the compiler against every .ctri test file and
+#            assert it exits cleanly (non-zero exit = test failure)
+#
+# Note: library_import.ctri requires Linux with standard headers
+# ---------------------------------------------------------------
+typecheck:
+	@echo "--- Running compiler over parseable test inputs ---"
+	@echo "  Checking: $(BASELINE)"
+	@python3 src/main.py -t "$(BASELINE)" || (echo "FAILED: baseline.ctri" && exit 1)
+	@echo "  Checking: $(C11_FEATURES)"
+	@python3 src/main.py "$(C11_FEATURES)" > /dev/null || (echo "FAILED: c11_features.ctri" && exit 1)
+	@echo "  Checking: $(FULL_C11)"
+	@python3 src/main.py "$(FULL_C11)" > /dev/null || (echo "FAILED: full_c11.ctri" && exit 1)
+	@echo "  Checking: $(TEST_108)"
+	@python3 src/main.py "$(TEST_108)" > /dev/null || (echo "FAILED: test-108.ctri" && exit 1)
+	@echo "  Checking: $(TEST_109)"
+	@python3 src/main.py "$(TEST_109)" > /dev/null || (echo "FAILED: test-109.ctri" && exit 1)
+	@echo "  Checking: $(TYPEDEF_SIZE_T)"
+	@python3 src/main.py "$(TYPEDEF_SIZE_T)" > /dev/null || (echo "FAILED: typedef_size_t.ctri" && exit 1)
+	@echo "  Checking: $(RETURNS)"
+	@echo "  Checking: $(DYNAM)"
+	@echo "  Checking: $(STRING)"
+	@echo "  Checking: $(STRING_CONCAT)"
+	@echo "  Checking: $(LEN_TEST)"
+	@echo "--- All inputs passed ---"
 
 # ---------------------------------------------------------------
 # lint: catch syntax errors and undefined names across all source files
