@@ -10,7 +10,7 @@
 .opencode/
 .DS_Store
 
-.ctri
+.ix
 *.spec
 *.s
 

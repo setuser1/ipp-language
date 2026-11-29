@@ -1,14 +1,14 @@
-# The Hypotenuse Compiler
+# The Iodine Compiler
 
 <p align="center">
-  <img src="assets/logo.png" alt="C△ Logo"/>
+  <img src="assets/logo.png" alt="i++ Logo"/>
 </p>
 
-## What is C△?
+## What is i++?
 
-Hypotenuse is the compiler for **C△ (C Triangle)** — a new systems programming language born out of frustration with C's lack of features and C++'s overwhelming complexity.
+j++ is the compiler for **i++ (i++)** — a new systems programming language born out of frustration with C's lack of features and C++'s overwhelming complexity.
 
-C△ compiles to **C + assembly**, uses **GCC and NASM**, and targets **Linux ELF x86_64** natively. It's C-compatible, kinda modern? And designed to be learnable.
+i++ compiles to **C + assembly**, uses **GCC and NASM**, and targets **Linux ELF x86_64** natively. It's C-compatible, kinda modern? And designed to be learnable.
 
 > _The future of C and the end of C++_
 
@@ -16,7 +16,7 @@ C△ compiles to **C + assembly**, uses **GCC and NASM**, and targets **Linux EL
 
 ## Supported Architectures
 
-The C△ compiler and standard library support multiple architectures:
+The i++ compiler and standard library support multiple architectures:
 
 | Architecture | Platform | Format   | Status  |
 | ------------ | -------- | -------- | ------- |
@@ -24,11 +24,11 @@ The C△ compiler and standard library support multiple architectures:
 
 ---
 
-### Standard Library (plstd) Architecture Support
+### Standard Library (iodine) Architecture Support
 
-- **printd.plib** — Type-aware printing with conditional compilation for both x86_64 Linux
-- **string.plib** — String operations (strcmp, strcpy, strcat, etc.) optimized for each architecture
-- **streamer.plib** — File I/O and syscall wrappers supporting both architectures
+- **printd.ih** — Type-aware printing with conditional compilation for both x86_64 Linux
+- **string.ih** — String operations (strcmp, strcpy, strcat, etc.) optimized for each architecture
+- **streamer.ih** — File I/O and syscall wrappers supporting both architectures
 - **Syscalls** — All syscalls use platform-specific conventions:
   - x86_64: Linux syscall ABI (`mov rax, N; syscall`)
 
@@ -41,21 +41,14 @@ The C△ compiler and standard library support multiple architectures:
 3. Run `make full-install`
 
 ```bash
-git clone https://github.com/setuser1/The-Hypotenuse-Compiler
-cd The-Hypotenuse-Compiler
+git clone https://github.com/setuser1/ipp-language
+cd ipp-language/
 make full-install
-```
-
-To build the compiler as a Linux x86_64 ELF binary from an ARM64 host, install Docker and run:
-
-```bash
-make build-x86_64-elf
-make full-install-x86_64-elf
 ```
 
 ### Using Apple's `container` CLI on macOS (ARM64)
 
-For macOS users with Apple Silicon, you can use Apple's native `container` CLI instead of Docker to build and run the C△ compiler. The `container` tool is optimized for Apple Silicon and provides native virtualization.
+For macOS users with Apple Silicon, you can use Apple's native `container` CLI instead of Docker to build and run the i++ compiler. The `container` tool is optimized for Apple Silicon and provides native virtualization.
 
 #### Installation
 
@@ -73,28 +66,20 @@ Use `make container-build` to build the compiler using Apple's `container` CLI:
 make container-build
 ```
 
-This will create `hypotenuse-container` in the `dist/` directory.
+This will create `jpp-container` in the `dist/` directory.
 
 #### Running the Compiler
 
 Use `make container-run` to run the compiler inside the container:
 
 ```bash
-make container-run test/baseline.ctri
+make container-run test/baseline.ix
 ```
 
-Or run a specific test file:
+Or inspect a specific example:
 
 ```bash
-make container-run test/baseline.ctri -p
-```
-
-#### Running Tests
-
-Use `make container-test` to run the full test suite inside the container:
-
-```bash
-make container-test
+make container-run test/baseline.ix -p
 ```
 
 #### Linting
@@ -104,6 +89,10 @@ Use `make container-lint` to run linting checks inside the container:
 ```bash
 make container-lint
 ```
+
+#### Local Compiler Suite
+
+Run `make test` to compile eleven focused compiler cases locally. The suite is not run by GitHub Actions.
 
 ---
 
