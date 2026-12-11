@@ -26,10 +26,10 @@ run: install
 	python3 src/main.py -t "$(BASELINE)"
 
 # ---------------------------------------------------------------
-# lint: catch syntax errors and undefined names across all source files
+# lint: catch syntax errors and undefined names across all source and test files
 # ---------------------------------------------------------------
 lint:
-	python3 -m pyflakes src/lexer.py src/parser.py src/structure.py src/codegen.py src/assembler.py src/main.py
+	python3 -m pyflakes src test
 
 # ---------------------------------------------------------------
 # typecheck: run the compiler against every .ctri test file and
@@ -57,13 +57,6 @@ typecheck:
 	@echo "  Checking: $(STRING_CONCAT)"
 	@echo "  Checking: $(LEN_TEST)"
 	@echo "--- All inputs passed ---"
-
-# ---------------------------------------------------------------
-# lint: catch syntax errors and undefined names across all source files
-# ---------------------------------------------------------------
-lint:
-	python3 -m pyflakes src/lexer.py src/parser.py src/structure.py src/codegen.py src/codegen/higher.py src/assembler.py src/main.py test/test_ir_module.py
-
 
 # ---------------------------------------------------------------
 # all: install, lint, and build (used by CI)

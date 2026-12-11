@@ -1,4 +1,5 @@
 name: Makefile CI
+
 permissions:
   contents: read
 
@@ -6,21 +7,105 @@ on:
   push:
     branches: [ "main" ]
   pull_request:
-    branches: [ "main" ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
-
+    name: Lint, test, and build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
-    - uses: actions/checkout@v7
+      - name: Check out source
+        uses: actions/checkout@v7
 
-    - name: Install dependencies
-      run: make install
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
 
-    - name: Lint
-      run: make lint
+      - name: Install native compiler tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends build-essential nasm
 
-    - name: Build
-      run: make build
+      - name: Install Python dependencies
+        run: make install
+
+      - name: Lint all compiler and test sources
+        run: make lint
+
+      - name: Run compiler unit tests
+        env:
+          PYTHONPATH: src:src/codegen
+        run: python -m unittest discover -s test -p 'test_*.py' -v
+
+      - name: Run compiler regression fixtures
+        run: |
+          set -euo pipefail
+          for source in test/*.ix; do
+            case "$source" in
+              test/allocate_int_small_overflow.ix)
+                continue
+                ;;
+              test/window_rect.ix)
+                echo "Skipping $source (requires SDL2 development headers)"
+                continue
+                ;;
+            esac
+            output="$RUNNER_TEMP/$(basename "$source" .ix).c"
+            echo "Compiling $source"
+            python3 src/main.py -o "$output" "$source"
+          done
+
+      - name: Verify rejected overflow fixture
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/allocate-overflow.log"
+          if python3 src/main.py test/allocate_int_small_overflow.ix >"$output" 2>&1; then
+            echo "Expected the small integer overflow fixture to be rejected"
+            exit 1
+          fi
+          grep -F "exceeds 1-byte int range" "$output"
+
+      - name: Compile and run baseline program
+        run: |
+          set -euo pipefail
+          executable="$RUNNER_TEMP/baseline"
+          python3 src/main.py -c -o "$executable" test/baseline.ix
+          actual="$("$executable")"
+          test "$actual" = "x"
+
+      - name: Compile and run C11 integration fixtures
+        run: |
+          set -euo pipefail
+          c11_executable="$RUNNER_TEMP/full-c11"
+          python3 src/main.py -c -o "$c11_executable" test/full_c11.ix
+          "$c11_executable" >"$RUNNER_TEMP/full-c11.out"
+          grep -F "Result: 120" "$RUNNER_TEMP/full-c11.out"
+
+          allocation_executable="$RUNNER_TEMP/allocate-free"
+          python3 src/main.py -c -o "$allocation_executable" test/allocate_free.ix
+          "$allocation_executable"
+
+          string_executable="$RUNNER_TEMP/base-string-ops"
+          python3 src/main.py -c -o "$string_executable" test/base_string_ops.ix
+          set +e
+          "$string_executable"
+          status=$?
+          set -e
+          test "$status" -eq 11
+
+      - name: Assemble inline assembly fixture
+        run: |
+          set -euo pipefail
+          executable="$RUNNER_TEMP/asm-param-len"
+          python3 src/main.py -c -o "$executable" test/test_asm_param_len.ix
+          test -x "$executable"
+
+      - name: Build packaged compiler
+        run: make build
