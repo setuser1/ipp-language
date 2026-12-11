@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
-  "name": "C△ (C Triangle)",
+  "name": "i++",
   "patterns": [
     { "include": "#comments" },
     { "include": "#preprocessor" },
@@ -62,7 +62,7 @@
     "imports": {
       "patterns": [
         {
-          "comment": "using \"plstd/module\" — import a plstd module by path",
+          "comment": "using \"iodine/module\" — import a iodine module by path",
           "name": "meta.import.path.ctriangle",
           "match": "\\b(using)\\s+(\"[^\"]+\")",
           "captures": {
@@ -122,7 +122,7 @@
           }
         },
         {
-          "comment": "space name — declares a named namespace block in a .plib library file",
+          "comment": "space name — declares a named namespace block in a .ih library file",
           "name": "meta.namespace.ctriangle",
           "match": "\\b(space)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
@@ -133,24 +133,24 @@
       ]
     },
     "deprecated": {
-      "comment": "C11 keywords removed in C△ — flagged as invalid",
+      "comment": "C11 keywords removed in i++ — flagged as invalid",
       "name": "invalid.deprecated.ctriangle",
       "match": "\\b(restrict|_Bool|_Complex|_Imaginary)\\b"
     },
     "ctri-keywords": {
       "patterns": [
         {
-          "comment": "C△ import/module keywords active in current build",
+          "comment": "i++ import/module keywords active in current build",
           "name": "keyword.control.ctriangle",
           "match": "\\b(using|expose|from|as|space|namespace|overwrite)\\b"
         },
         {
-          "comment": "C△ memory and structure keywords active in current build",
+          "comment": "i++ memory and structure keywords active in current build",
           "name": "keyword.declaration.ctriangle",
           "match": "\\b(allocate|autoremove|free|asm|self|init|end)\\b"
         },
         {
-          "comment": "C△ future keywords — planned but not yet implemented",
+          "comment": "i++ future keywords — planned but not yet implemented",
           "name": "keyword.other.future.ctriangle",
           "match": "\\b(auto|dynam|tuple|typed|string|lamb|Typed|Worded)\\b"
         }
@@ -189,7 +189,7 @@
       ]
     },
     "namespace-access": {
-      "comment": "func@namespace — explicit access to a member of a namespace or plstd module",
+      "comment": "func@namespace — explicit access to a member of a namespace or iodine module",
       "name": "meta.namespace.access.ctriangle",
       "match": "([A-Za-z_][A-Za-z0-9_]*)(@)([A-Za-z_][A-Za-z0-9_]*)",
       "captures": {
@@ -201,7 +201,7 @@
     "operators": {
       "patterns": [
         {
-          "comment": "Bitwise NOT operator — ~ is NOT a namespace accessor in C△",
+          "comment": "Bitwise NOT operator — ~ is NOT a namespace accessor in i++",
           "name": "keyword.operator.bitwise.ctriangle",
           "match": "~"
         },
@@ -222,7 +222,7 @@
     "identifiers": {
       "patterns": [
         {
-          "name": "support.function.plstd.ctriangle",
+          "name": "support.function.iodine.ctriangle",
           "match": "\\b(printd|printfs|len)\\b"
         },
         {
