@@ -73,5 +73,17 @@ Feature-Suggestion:
       - '^(feature|feat)/'
 
 patch:
-  - head-branch:
-      - '^(patch|hotfix)/'
+  - any:
+      - head-branch:
+          - '^(patch|hotfix)/'
+      - changed-files:
+          - any-glob-to-any-file:
+              - 'src/**'
+              - 'iodine/**'
+              - 'test/**'
+              - 'tests/**'
+              - 'docs/**'
+              - '**/*.py'
+              - '**/*.ix'
+              - '**/*.ih'
+              - '**/*.md'
