@@ -259,7 +259,7 @@ class IRModuleTests(unittest.TestCase):
         ast = parser.Parser(tokens).parse_program()
 
         prepass = higher.front(ast, "lexer-parser.ix")
-        handoff = prepass.process()
+        prepass.process()
         context = midlevel.MidLevelLowerer(prepass.ir_module).lower_function(
             ast.declarations[0]
         )
