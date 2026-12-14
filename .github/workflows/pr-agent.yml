@@ -16,8 +16,8 @@ jobs:
         uses: The-PR-Agent/pr-agent@v0.41.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          OPENAI__KEY: ${{ secrets.OLLAMA_CLOUD_SECRET }}
-          OPENAI__API_BASE: https://ollama.com/v1
-          CONFIG__MODEL: ollama-cloud/minimax-m3
-          CONFIG__FALLBACK_MODELS: ollama-cloud/minimax-m3
+          OLLAMA__API_KEY: ${{ secrets.OLLAMA_CLOUD_SECRET }}
+          OLLAMA__API_BASE: https://ollama.com
+          CONFIG__MODEL: ollama/gpt-oss:120b-cloud
+          CONFIG__FALLBACK_MODELS: ollama/gpt-oss:120b-cloud
           CONFIG__CUSTOM_MODEL_MAX_TOKENS: 128000
