@@ -145,14 +145,19 @@ class front:
             return None
 
         if isinstance(node, parser.Function):
+            normalized_params = [
+                self._normalize_parameter(parameter)
+                for parameter in node.params
+            ]
             parameter_types = [
-                self._llvm_type(parameter_type) for parameter_type, _ in node.params
+                self._llvm_type(parameter_type)
+                for parameter_type, _ in normalized_params
             ]
             self.ir_module.add_function(
                 node.name,
                 self._llvm_type(node.ret_type),
                 parameter_types,
-                [parameter_name for _, parameter_name in node.params],
+                [parameter_name for _, parameter_name in normalized_params],
             )
             lowered = {
                 "kind": "function",
@@ -189,6 +194,16 @@ class front:
             return {"kind": "compound", "stmt_count": len(node.stmts)}
 
         return {"kind": node.__class__.__name__.lower()}
+
+    @staticmethod
+    def _normalize_parameter(parameter):
+        """Normalize parser parameter tuples with optional array-size data."""
+        if not isinstance(parameter, (tuple, list)) or len(parameter) not in (2, 3):
+            raise ValueError(f"invalid parser parameter: {parameter!r}")
+        parameter_type, parameter_name = parameter[0], parameter[1]
+        if not isinstance(parameter_type, str) or not isinstance(parameter_name, str):
+            raise ValueError(f"invalid parser parameter: {parameter!r}")
+        return parameter_type, parameter_name
 
     @staticmethod
     def _llvm_type(type_name):
