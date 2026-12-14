@@ -21,3 +21,5 @@ jobs:
           CONFIG__MODEL: ollama/gpt-oss:120b-cloud
           CONFIG__FALLBACK_MODELS: ollama/gpt-oss:120b-cloud
           CONFIG__CUSTOM_MODEL_MAX_TOKENS: 128000
+          GITHUB_ACTION_CONFIG__HANDLE_PUSH_TRIGGER: "true"
+          GITHUB_ACTION_CONFIG__PUSH_COMMANDS: "/review"
