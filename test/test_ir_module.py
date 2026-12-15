@@ -9,6 +9,26 @@ import parser
 
 
 class IRModuleTests(unittest.TestCase):
+    def _expression_context(self, module=None, argument_types=()):
+        ir_module = module or higher.IRModule()
+        function = ir_module.add_function(
+            "expression_test",
+            ir.VoidType(),
+            list(argument_types),
+        )
+        block = function.append_basic_block("entry")
+        context = midlevel.FunctionLoweringContext(
+            module=ir_module.module,
+            function=function,
+            builder=ir.IRBuilder(block),
+        )
+        return ir_module, context, midlevel.MidLevelLowerer(ir_module)
+
+    def _verify_expression_module(self, ir_module, context):
+        if not context.builder.block.is_terminated:
+            context.builder.ret_void()
+        binding.parse_assembly(str(ir_module.module)).verify()
+
     def test_module_configuration_and_function_declaration(self):
         module = higher.IRModule(
             source_path="sample.ix",
@@ -269,6 +289,177 @@ class IRModuleTests(unittest.TestCase):
         self.assertEqual(context.function.name, "run")
         self.assertIn("value", context.locals)
         self.assertIn("ret void", str(binding_module))
+
+    def test_midlevel_lowers_integer_binary_and_unary_expressions(self):
+        ir_module, context, lowerer = self._expression_context()
+
+        value = lowerer.lower_expression(
+            parser.Unary(
+                "-",
+                parser.Binary("+", parser.Literal("20"), parser.Literal("22")),
+            ),
+            context,
+        )
+
+        self.assertEqual(value.type, ir.IntType(32))
+        self._verify_expression_module(ir_module, context)
+        llvm_ir = str(ir_module.module)
+        self.assertIn("add i32 20, 22", llvm_ir)
+        self.assertIn("sub i32 0,", llvm_ir)
+
+    def test_midlevel_handles_hexadecimal_integer_literal_width(self):
+        ir_module, context, lowerer = self._expression_context()
+
+        value = lowerer.lower_expression(
+            parser.Binary(
+                ">",
+                parser.Literal("0"),
+                parser.Literal("0xFFFFFFFF"),
+            ),
+            context,
+        )
+
+        self.assertEqual(value.type, ir.IntType(1))
+        self._verify_expression_module(ir_module, context)
+        self.assertIn("icmp ugt i32", str(ir_module.module))
+
+    def test_midlevel_lowers_local_load_and_unsigned_comparison(self):
+        ir_module, context, lowerer = self._expression_context()
+        slot = context.builder.alloca(ir.IntType(32), name="count.addr")
+        context.builder.store(ir.Constant(ir.IntType(32), 4), slot)
+        context.locals["count"] = slot
+        context.unsigned_locals["count"] = True
+
+        value = lowerer.lower_expression(
+            parser.Binary("<", parser.Var("count"), parser.Literal("5u")),
+            context,
+        )
+
+        self.assertEqual(value.type, ir.IntType(1))
+        self._verify_expression_module(ir_module, context)
+        self.assertIn("icmp ult", str(ir_module.module))
+
+    def test_midlevel_lowers_address_and_dereference_of_local(self):
+        ir_module, context, lowerer = self._expression_context()
+        context.locals["number"] = context.builder.alloca(
+            ir.IntType(32),
+            name="number.addr",
+        )
+
+        value = lowerer.lower_expression(
+            parser.Unary(
+                "*",
+                parser.Unary("&", parser.Var("number")),
+            ),
+            context,
+        )
+
+        self.assertEqual(value.type, ir.IntType(32))
+        self._verify_expression_module(ir_module, context)
+        self.assertIn("load i32", str(ir_module.module))
+
+    def test_midlevel_preserves_signed_extension_before_unsigned_comparison(self):
+        ir_module, context, lowerer = self._expression_context()
+        slot = context.builder.alloca(ir.IntType(32), name="signed.addr")
+        context.builder.store(ir.Constant(ir.IntType(32), 1), slot)
+        context.locals["signed"] = slot
+
+        value = lowerer.lower_expression(
+            parser.Binary(
+                ">",
+                parser.Var("signed"),
+                parser.Cast("unsigned long", parser.Literal("2")),
+            ),
+            context,
+        )
+
+        self.assertEqual(value.type, ir.IntType(1))
+        self._verify_expression_module(ir_module, context)
+        llvm_ir = str(ir_module.module)
+        self.assertIn("sext i32", llvm_ir)
+        self.assertIn("icmp ugt i64", llvm_ir)
+
+    def test_midlevel_short_circuits_logical_expressions(self):
+        ir_module, context, lowerer = self._expression_context()
+        ir_module.add_function(
+            "side_effect",
+            ir.IntType(32),
+            [],
+        )
+
+        value = lowerer.lower_expression(
+            parser.Binary(
+                "&&",
+                parser.Literal("0"),
+                parser.Call(parser.Var("side_effect"), []),
+            ),
+            context,
+        )
+
+        self.assertEqual(value.type, ir.IntType(1))
+        self._verify_expression_module(ir_module, context)
+        llvm_ir = str(ir_module.module)
+        self.assertIn("logic.rhs:", llvm_ir)
+        self.assertIn('call i32 @"side_effect"()', llvm_ir)
+
+    def test_midlevel_lowers_casts_and_declared_library_calls(self):
+        ir_module, context, lowerer = self._expression_context()
+        ir_module.add_function("printd", ir.IntType(32), [ir.IntType(64)])
+
+        value = lowerer.lower_expression(
+            parser.Call(
+                parser.LibAccess("printd"),
+                [parser.Cast("long", parser.Literal("7"))],
+            ),
+            context,
+        )
+
+        self.assertEqual(value.type, ir.IntType(32))
+        self._verify_expression_module(ir_module, context)
+        llvm_ir = str(ir_module.module)
+        self.assertIn("sext i32 7 to i64", llvm_ir)
+        self.assertIn('call i32 @"printd"(i64', llvm_ir)
+
+    def test_midlevel_resolves_parser_library_call_name(self):
+        ir_module, context, lowerer = self._expression_context()
+        ir_module.add_function("printd", ir.VoidType(), [ir.IntType(32)])
+
+        lowerer.lower_expression(
+            parser.Call(parser.Var("lib~printd"), [parser.Literal("1")]),
+            context,
+        )
+
+        self._verify_expression_module(ir_module, context)
+        self.assertIn('call void @"printd"(i32 1)', str(ir_module.module))
+
+    def test_midlevel_lowers_string_literal_to_private_global(self):
+        ir_module, context, lowerer = self._expression_context()
+
+        value = lowerer.lower_expression(parser.Literal('"hello"'), context)
+
+        self.assertIsInstance(value.type, ir.PointerType)
+        self._verify_expression_module(ir_module, context)
+        llvm_ir = str(ir_module.module)
+        self.assertIn('@".str.0" = private unnamed_addr constant', llvm_ir)
+        self.assertIn("hello\\00", llvm_ir)
+
+    def test_midlevel_rejects_unresolved_expression_symbols(self):
+        ir_module, context, lowerer = self._expression_context()
+
+        with self.assertRaisesRegex(
+            midlevel.MidLevelLoweringError,
+            "unresolved local variable 'missing'",
+        ):
+            lowerer.lower_expression(parser.Var("missing"), context)
+
+        with self.assertRaisesRegex(
+            midlevel.MidLevelLoweringError,
+            "unresolved function 'missing'",
+        ):
+            lowerer.lower_expression(
+                parser.Call(parser.Var("missing"), []),
+                context,
+            )
 
 
 if __name__ == "__main__":
