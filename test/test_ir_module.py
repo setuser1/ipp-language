@@ -130,7 +130,7 @@ class IRModuleTests(unittest.TestCase):
 
         self.assertEqual(len(ir_module.module.global_values), 0)
 
-    def test_midlevel_rejects_nonempty_body_without_mutating_function(self):
+    def test_midlevel_lowers_explicit_void_return(self):
         prepass = higher.front(
             parser.Program(
                 declarations=[
@@ -148,13 +148,297 @@ class IRModuleTests(unittest.TestCase):
         prepass.process()
 
         lowerer = midlevel.MidLevelLowerer(prepass.ir_module)
+        lowerer.lower_function(prepass.ast.declarations[0])
+
+        llvm_ir = str(prepass.ir_module.module)
+        self.assertEqual(len(prepass.ir_module.functions["run"].blocks), 1)
+        self.assertIn("ret void", llvm_ir)
+        lowerer.verify_module()
+
+    def test_midlevel_lowers_local_declaration_assignment_and_return(self):
+        function = parser.Function(
+            ret_type="int",
+            name="answer",
+            params=[("int", "input")],
+            body=parser.Compound(
+                stmts=[
+                    parser.Declaration(
+                        var_type="int",
+                        name="value",
+                        initializer=parser.Literal(value="1"),
+                    ),
+                    parser.Assignment(
+                        target=parser.Var(name="value"),
+                        value=parser.Var(name="input"),
+                    ),
+                    parser.Return(expr=parser.Var(name="value")),
+                ]
+            ),
+        )
+        prepass = higher.front(parser.Program(declarations=[function]))
+        prepass.process()
+        lowerer = midlevel.MidLevelLowerer(prepass.ir_module)
+
+        context = lowerer.lower_function(prepass.ast.declarations[0])
+
+        llvm_ir = str(prepass.ir_module.module)
+        self.assertIn("store i32 1", llvm_ir)
+        self.assertIn('store i32 %"input.1"', llvm_ir)
+        self.assertIn('ret i32 %"value"', llvm_ir)
+        self.assertIn("value", context.locals)
+        lowerer.verify_module()
+
+    def test_midlevel_restores_shadowed_local_after_compound_scope(self):
+        function = parser.Function(
+            ret_type="int",
+            name="scoped",
+            params=[("int", "value")],
+            body=parser.Compound(
+                stmts=[
+                    parser.Compound(
+                        stmts=[
+                            parser.Declaration(
+                                var_type="int",
+                                name="value",
+                                initializer=parser.Literal(value="9"),
+                            ),
+                            parser.Assignment(
+                                target=parser.Var(name="value"),
+                                value=parser.Literal(value="10"),
+                            ),
+                        ]
+                    ),
+                    parser.Return(expr=parser.Var(name="value")),
+                ]
+            ),
+        )
+        prepass = higher.front(parser.Program(declarations=[function]))
+        prepass.process()
+        lowerer = midlevel.MidLevelLowerer(prepass.ir_module)
+
+        context = lowerer.lower_function(prepass.ast.declarations[0])
+
+        self.assertIn("value", context.locals)
+        llvm_ir = str(prepass.ir_module.module)
+        self.assertIn('ret i32 %"value.1"', llvm_ir)
+        self.assertIn('store i32 9', llvm_ir)
+        self.assertIn('store i32 10', llvm_ir)
+        lowerer.verify_module()
+
+    def test_midlevel_lowers_ternary_expression(self):
+        function = parser.Function(
+            ret_type="int",
+            name="select",
+            params=[
+                ("int", "condition"),
+                ("int", "left"),
+                ("int", "right"),
+            ],
+            body=parser.Compound(
+                stmts=[
+                    parser.Return(
+                        expr=parser.Binary(
+                            op="?:",
+                            left=parser.Var(name="condition"),
+                            right=parser.Binary(
+                                op="branch",
+                                left=parser.Var(name="left"),
+                                right=parser.Var(name="right"),
+                            ),
+                        )
+                    )
+                ]
+            ),
+        )
+        prepass = higher.front(parser.Program(declarations=[function]))
+        prepass.process()
+        lowerer = midlevel.MidLevelLowerer(prepass.ir_module)
+
+        lowerer.lower_function(prepass.ast.declarations[0])
+
+        llvm_ir = str(prepass.ir_module.module)
+        self.assertIn("ternary.true:", llvm_ir)
+        self.assertRegex(llvm_ir, r"phi\s+i32")
+        lowerer.verify_module()
+
+    def test_midlevel_lowers_typed_pointer_arithmetic(self):
+        function = parser.Function(
+            ret_type="char*",
+            name="advance",
+            params=[("char*", "data"), ("int", "offset")],
+            body=parser.Compound(
+                stmts=[
+                    parser.Return(
+                        expr=parser.Binary(
+                            op="+",
+                            left=parser.Var(name="data"),
+                            right=parser.Var(name="offset"),
+                        )
+                    )
+                ]
+            ),
+        )
+        prepass = higher.front(parser.Program(declarations=[function]))
+        prepass.process()
+        lowerer = midlevel.MidLevelLowerer(prepass.ir_module)
+
+        lowerer.lower_function(prepass.ast.declarations[0])
+
+        llvm_ir = str(prepass.ir_module.module)
+        self.assertIn("sext i32", llvm_ir)
+        self.assertIn("getelementptr i8", llvm_ir)
+        lowerer.verify_module()
+
+    def test_midlevel_does_not_treat_string_concatenation_as_pointer_offset(self):
+        function = parser.Function(
+            ret_type="string",
+            name="join",
+            params=[("string", "left"), ("string", "right")],
+            body=parser.Compound(
+                stmts=[
+                    parser.Return(
+                        expr=parser.Binary(
+                            op="+",
+                            left=parser.Var(name="left"),
+                            right=parser.Var(name="right"),
+                        )
+                    )
+                ]
+            ),
+        )
+        prepass = higher.front(parser.Program(declarations=[function]))
+        prepass.process()
+        lowerer = midlevel.MidLevelLowerer(prepass.ir_module)
+
         with self.assertRaisesRegex(
             midlevel.UnsupportedMidLevelLoweringError,
-            "non-empty body",
+            "unsupported binary operator",
         ):
             lowerer.lower_function(prepass.ast.declarations[0])
 
-        self.assertEqual(len(prepass.ir_module.functions["run"].blocks), 0)
+    def test_midlevel_lowers_branches_loops_and_switch(self):
+        index = parser.Var(name="index")
+        function = parser.Function(
+            ret_type="void",
+            name="control",
+            params=[],
+            body=parser.Compound(
+                stmts=[
+                    parser.Declaration(
+                        var_type="int",
+                        name="index",
+                        initializer=parser.Literal(value="0"),
+                    ),
+                    parser.If(
+                        cond=parser.Var(name="index"),
+                        then_branch=parser.Assignment(
+                            target=index,
+                            value=parser.Literal(value="1"),
+                        ),
+                        else_branch=parser.Assignment(
+                            target=index,
+                            value=parser.Literal(value="2"),
+                        ),
+                    ),
+                    parser.While(
+                        cond=parser.Var(name="index"),
+                        body=parser.Compound(
+                            stmts=[
+                                parser.Unary(
+                                    op="--",
+                                    operand=parser.Var(name="index"),
+                                ),
+                                parser.Continue(),
+                            ]
+                        ),
+                    ),
+                    parser.Do(
+                        body=parser.Break(),
+                        cond=parser.Literal(value="0"),
+                    ),
+                    parser.For(
+                        init=parser.Compound(
+                            stmts=[
+                                parser.Declaration(
+                                    var_type="int",
+                                    name="loop_index",
+                                    initializer=parser.Literal(value="0"),
+                                ),
+                                parser.Assignment(
+                                    target=parser.Var(name="index"),
+                                    value=parser.Var(name="loop_index"),
+                                ),
+                            ]
+                        ),
+                        cond=parser.Literal(value="0"),
+                        post=parser.Unary(
+                            op="++",
+                            operand=parser.Var(name="loop_index"),
+                            prefix=False,
+                        ),
+                        body=parser.Break(),
+                    ),
+                    parser.Switch(
+                        expr=parser.Var(name="index"),
+                        cases=[
+                            (
+                                parser.Literal(value="0"),
+                                parser.Break(),
+                            ),
+                            (
+                                None,
+                                parser.Assignment(
+                                    target=parser.Var(name="index"),
+                                    value=parser.Literal(value="3"),
+                                ),
+                            ),
+                        ],
+                    ),
+                ]
+            ),
+        )
+        prepass = higher.front(parser.Program(declarations=[function]))
+        prepass.process()
+        lowerer = midlevel.MidLevelLowerer(prepass.ir_module)
+
+        lowerer.lower_function(prepass.ast.declarations[0])
+
+        llvm_ir = str(prepass.ir_module.module)
+        for label in (
+            "if.then",
+            "while.cond",
+            "do.cond",
+            "for.inc",
+            "switch.end",
+        ):
+            self.assertIn(label, llvm_ir)
+        self.assertIn("switch i32", llvm_ir)
+        lowerer.verify_module()
+
+    def test_midlevel_rejects_nonvoid_fallthrough(self):
+        function = parser.Function(
+            ret_type="int",
+            name="missing_return",
+            params=[],
+            body=parser.Compound(
+                stmts=[
+                    parser.If(
+                        cond=parser.Literal(value="1"),
+                        then_branch=parser.Return(expr=parser.Literal(value="1")),
+                        else_branch=None,
+                    )
+                ]
+            ),
+        )
+        prepass = higher.front(parser.Program(declarations=[function]))
+        prepass.process()
+        lowerer = midlevel.MidLevelLowerer(prepass.ir_module)
+
+        with self.assertRaisesRegex(
+            midlevel.MidLevelLoweringError,
+            "can reach its end without returning",
+        ):
+            lowerer.lower_function(prepass.ast.declarations[0])
 
     def test_midlevel_rejects_empty_nonvoid_function_before_adding_a_block(self):
         prepass = higher.front(
