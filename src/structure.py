@@ -125,7 +125,7 @@ class IncludeNode:
             self._resolved_path = None
             if self.exists is not False:
                 logger.warning(
-                    "Header not found in system paths: %s (搜索了 %s)",
+                    "Header not found in system paths: %s (searched %s)",
                     self.path,
                     search_paths,
                 )

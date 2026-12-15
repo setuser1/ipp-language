@@ -18,6 +18,8 @@ jobs:
     name: Lint, test, and build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      PYTHONPATH: src:src/codegen
 
     steps:
       - name: Check out source
@@ -40,8 +42,6 @@ jobs:
         run: make lint
 
       - name: Run compiler unit tests
-        env:
-          PYTHONPATH: src:src/codegen
         run: python -m unittest discover -s test -p 'test_*.py' -v
 
       - name: Run compiler regression fixtures

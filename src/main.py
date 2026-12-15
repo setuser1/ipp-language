@@ -511,6 +511,7 @@ def main():
     for path in args.files:
         if not path.endswith((".ix", ".ih")):
             print(f"Error: Only .ix/.ih files are supported, got '{path}'")
+            had_errors = True
             continue
         try:
             # -----------------------------
@@ -536,29 +537,12 @@ def main():
             # ASM mode
             # -----------------------------
             if args.asm:
-                # Determine target architecture for filtering
                 target_arch = getattr(args, "target", None)
-                if target_arch:
-                    target_is_arm64 = (target_arch == "arm64")
-                else:
-                    # Auto-detect from platform
-                    import platform
-                    is_macos = platform.system() == "Darwin"
-                    current_arch = platform.machine()
-                    if is_macos:
-                        target_is_arm64 = (current_arch == "arm64")
-                    else:
-                        target_is_arm64 = False
-
                 for asm_block in asm_blocks:
-                    # Check if block matches target architecture
-                    if asm_block.syntax:
-                        block_is_arm64, _ = nasmgen.get_asm_config(asm_block.syntax)
-                        if target_is_arm64 and not block_is_arm64:
-                            continue
-                        if not target_is_arm64 and block_is_arm64:
-                            continue
-                    nasmgen.print_asm_block(asm_block, target_is_arm64)
+                    block_is_arm64 = "arm64" in (asm_block.syntax or "").lower()
+                    if target_arch and block_is_arm64 != (target_arch == "arm64"):
+                        continue
+                    nasmgen.print_asm_block(asm_block, block_is_arm64)
                 continue
 
             # -----------------------------
@@ -589,8 +573,11 @@ def main():
                     getattr(args, "target", None),
                     getattr(args, "format", None),
                 )
+                exe_path_arg = args.output
+                if exe_path_arg and exe_path_arg.endswith(".c"):
+                    exe_path_arg = exe_path_arg[:-2]
                 exe_path = assembler.compile_with_gcc(
-                    c_path, args.output, args.cflags, asm_object_files
+                    c_path, exe_path_arg, args.cflags, asm_object_files
                 )
                 print(f"Compiled to: {exe_path}")
 
