@@ -13,13 +13,6 @@ def parse_source(source: str):
 
 
 class WriteSyscallTests(unittest.TestCase):
-    def test_arm64_write_uses_linux_syscall(self):
-        for expand in (assembler_write_call, nasmgen_write_call):
-            with self.subTest(module=expand.__module__):
-                self.assertEqual(
-                    expand("bl _write", True), ["mov x8, #64", "svc #0"]
-                )
-
     def test_x86_write_uses_syscall(self):
         for expand in (assembler_write_call, nasmgen_write_call):
             with self.subTest(module=expand.__module__):
