@@ -143,7 +143,7 @@ def _expand_write_call(instr: str, is_arm64: bool) -> List[str]:
     stripped = instr.strip()
     if "bl" in stripped.lower() and "_write" in stripped:
         if is_arm64:
-            return ["mov x16, #4", "svc #0x80"]
+            return ["mov x8, #64", "svc #0"]
         else:
             return ["mov rax, 1", "syscall"]
     return [instr]
