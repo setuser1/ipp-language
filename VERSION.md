@@ -2,10 +2,10 @@
 
 i++ compiler version (X.XXX.XX)
 
-## Format:
-   X    major: 0 while pre-stable; becomes 1 only at 1.000.00 (gates below)
-   XXX  shipped language features + stdlib modules (counted below)
-   XX   immediate patches in the current cycle (resets to 00 on release cut)
+# Format:
+##   X    major: 0 while pre-stable; becomes 1 only at 1.000.00 (gates below)
+##   XXX  shipped language features + stdlib modules (counted below)
+##   XX   immediate patches in the current cycle (resets to 00 on release cut)
 
 ### XXX counts only IMPLEMENTED user-facing language features and stdlib
 ### modules, one per distinct capability. Toolchain internals (lexer /
