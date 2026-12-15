@@ -5,9 +5,9 @@ import sys
 import lexer
 import parser as p
 import structure
-import codegen
-import assembler
-import nasmgen
+from codegen import assembler
+from codegen import codegen
+from codegen import nasmgen
 
 
 def parse_args():
@@ -513,6 +513,16 @@ def main():
             print(f"Error: Only .ix/.ih files are supported, got '{path}'")
             continue
         try:
+            # -----------------------------
+            # Token dump mode
+            # -----------------------------
+            if args.tokens:
+                with open(path, "r") as f:
+                    content = f.read()
+                for token in lexer.Lexer(content).lex():
+                    print(token)
+                continue
+
             tokens, output, objects, asm_blocks = compile_file(path, args.target)
 
             # -----------------------------
