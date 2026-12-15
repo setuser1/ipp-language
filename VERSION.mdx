@@ -1,64 +1,98 @@
-0.021.09
+# i++ Compiler Version
 
-i++ compiler version (X.XXX.XX)
----
+**Current version:** `0.021.09`
 
-# Format:
-##   X    major: 0 while pre-stable; becomes 1 only at 1.000.00 (gates below)
-##   XXX  shipped language features + stdlib modules (counted below)
-##   XX   immediate patches in the current cycle (resets to 00 on release cut)
+## Version format
 
-### XXX counts only IMPLEMENTED user-facing language features and stdlib
-### modules, one per distinct capability. Toolchain internals (lexer /
-### parser / codegen stages, packaging, editor extension) and raw commit
-### counts do NOT count. Documentation-only / unimplemented features do
-### not count.
+Use `X.XXX.XX` for i++ compiler versions:
 
----
+| Component | Meaning |
+| --- | --- |
+| `X` | Major version. It remains `0` while i++ is pre-stable and becomes `1` only at `1.000.00`, once every release gate passes. |
+| `XXX` | Number of shipped language features and standard-library modules. |
+| `XX` | Number of immediate patches in the current development cycle. It resets to `00` when a release is cut. |
 
-## Current XXX = 21
-###   Language features (18):
-###     1  C11 primitive types
-###     2  Pointers
-###     3  Arrays (multidim, initializers, designators)
-###     4  string (first-class, auto-managed)
-###     5  auto (inferred type)
-###     6  dynam arrays (push/pop/remove)
-###     7  len() builtin
-###     8  Plain structs (incl. string/dynam members)
-###     9  Unions
-###     10 Enums
-###     11 typedef (+ size_t aliases)
-###     12 Storage qualifiers + sizeof
-###     13 Control flow (if/else/while/do/for/switch/case/default/break/continue/return/goto)
-###     14 Functions (definitions, calls, prototypes, variadic, casts)
-###     15 Heap allocation (allocate/free)
-###     16 Inline assembly (x86_64 Linux NASM blocks)
-###     17 Namespaces (space declaration, @ access)
-###     18 Selective imports (using/expose, used-only insertion)
-###   Standard library (3): iodine printd/printfs; iodine string/streamer
-###     libs; plus fork (pr138-fork) stdlib additions.
+## Counting policy
 
----
+> `XXX` counts only implemented, user-facing language features and standard-library modules.
 
-## Not counted (not yet implemented, per AGENTS.md): tuple, lamb, typed
-###   struct inheritance, struct init/end + member functions, autoremove,
-###   Robbery.
+- Count one value for each distinct capability.
+- Do not count toolchain internals such as the lexer, parser, code generator, packaging, or editor extension.
+- Do not count raw commit totals.
+- Do not count documentation-only changes or unimplemented features.
 
----
+## Current feature count
 
-## XX = 09 immediate patches (current audit cycle): -t/--tokens wiring,
-###   makefile .ix targets + test rule, bad-extension exit code, -a ASM
-###   arch detection, -c -o .c clobber fix, CI PYTHONPATH scope, container
-###   recipe syntax/paths, English header warning, ARM64-syscall revert.
+**Current `XXX`: `21`**
 
----
+### Language features
 
-## Recompute after changes:
-###   - Ship a language feature or stdlib module -> XXX += 1 (list above).
-###   - Ship an urgent small fix -> XX += 1 (list above).
-###   - Cut a release -> XX = 00.
-###   - X becomes 1 (version 1.000.00) only when ALL gates pass: compiler
-###     stable (no open correctness bugs), struct classes implemented
-###     (init/end + member functions), x86_64 assembly solid with the
-###     deprecated ARM64/Mach-O backend removed, self-hosting ready.
+**18 implemented:**
+
+1. C11 primitive types
+2. Pointers
+3. Arrays, including multidimensional arrays, initializers, and designators
+4. `string`, with first-class usage and automatic memory management
+5. `auto`, with inferred types
+6. Dynamic arrays with `push`, `pop`, and `remove`
+7. `len()` built-in
+8. Plain structs, including `string` and dynamic-array members
+9. Unions
+10. Enums
+11. `typedef`, including `size_t` aliases
+12. Storage qualifiers and `sizeof`
+13. Control flow: `if`, `else`, `while`, `do`, `for`, `switch`, `case`, `default`, `break`, `continue`, `return`, and `goto`
+14. Functions, including definitions, calls, prototypes, variadic functions, and casts
+15. Heap allocation with `allocate` and `free`
+16. Inline assembly using x86_64 Linux NASM blocks
+17. Namespaces, with `space` declarations and `@` access
+18. Selective imports using `using` and `expose`, with used-only insertion
+
+### Standard library
+
+**3 implemented modules or additions:**
+
+- Iodine `printd` and `printfs`
+- Iodine string and streamer libraries
+- Fork additions from `pr138-fork`
+
+## Not counted
+
+The following features are not implemented and are not included in `XXX`, per `AGENTS.md`:
+
+- Tuples
+- Lambdas
+- Typed struct inheritance
+- Struct `init` and `end` blocks with member functions
+- `autoremove`
+- Robbery
+
+## Immediate patches
+
+**Current `XX`: `09`**
+
+The patches in the current audit cycle are:
+
+1. `-t` / `--tokens` wiring
+2. Makefile `.ix` targets and test rule
+3. Bad-extension exit code
+4. `-a` ASM architecture detection
+5. `-c -o .c` clobber fix
+6. CI `PYTHONPATH` scope
+7. Container recipe syntax and paths
+8. English header warning
+9. ARM64 syscall revert
+
+## Recompute after changes
+
+Update the version when the implementation changes:
+
+- **Language feature or standard-library module shipped:** increment `XXX` and add it to the current counts.
+- **Urgent small fix shipped:** increment `XX` and add it to the immediate-patches list.
+- **Release cut:** reset `XX` to `00`.
+- **Stable `1.000.00` release:** set `X` to `1` only when all release gates pass:
+  - The compiler is stable, with no open correctness bugs.
+  - Struct classes are implemented, including `init`, `end`, and member functions.
+  - x86_64 assembly is solid.
+  - The deprecated ARM64/Mach-O backend is removed.
+  - The compiler is ready for self-hosting.
