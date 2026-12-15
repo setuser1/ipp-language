@@ -57,7 +57,7 @@ jobs:
       - name: Upload compiler executable artifact
         uses: actions/upload-artifact@v7
         with:
-          name: jpp-binary-pr${{ github.event.pull_request.number }}
+          name: jpp-binary-pr${{ github.event.pull_request.number || inputs.pr_number }}
           path: dist/hypotenuse
           if-no-files-found: error
 
@@ -76,7 +76,7 @@ jobs:
       - name: Download compiler executable artifact
         uses: actions/download-artifact@v8
         with:
-          name: jpp-binary-pr${{ github.event.pull_request.number }}
+          name: jpp-binary-pr${{ github.event.pull_request.number || inputs.pr_number }}
           path: release/package
 
       - name: Package compiler and iodine
@@ -90,7 +90,7 @@ jobs:
       - name: Upload x86_64 package artifact
         uses: actions/upload-artifact@v7
         with:
-          name: jpp-x86_64-pr${{ github.event.pull_request.number }}
+          name: jpp-x86_64-pr${{ github.event.pull_request.number || inputs.pr_number }}
           path: release/jpp-x86_64.zip
           if-no-files-found: error
 
@@ -111,7 +111,7 @@ jobs:
       - name: Download x86_64 package artifact
         uses: actions/download-artifact@v8
         with:
-          name: jpp-x86_64-pr${{ github.event.pull_request.number }}
+          name: jpp-x86_64-pr${{ github.event.pull_request.number || inputs.pr_number }}
           path: release
 
       - name: Create or update GitHub prerelease
