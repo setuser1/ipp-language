@@ -9,21 +9,31 @@ Use `X.XXX.XX` for i++ compiler versions:
 | Component | Meaning |
 | --- | --- |
 | `X` | Major version. It remains `0` while i++ is pre-stable and becomes `1` only at `1.000.00`, once every release gate passes. |
-| `XXX` | Number of shipped language features and standard-library modules. |
+| First digit of `XXX` | Minor version, written as one digit. |
+| Last two digits of `XXX` | Number of shipped language features and standard-library modules, zero-padded to two digits. |
 | `XX` | Number of immediate patches in the current development cycle. It resets to `00` when a release is cut. |
+
+Build the middle component by concatenating the minor version and the two-digit feature count. For example, `0.121.09` means major `0`, minor `1`, `21` shipped features or modules, and `09` immediate patches.
 
 ## Counting policy
 
-> `XXX` counts only implemented, user-facing language features and standard-library modules.
+> The last two digits of `XXX` count only implemented, user-facing language features and standard-library modules.
 
 - Count one value for each distinct capability.
 - Do not count toolchain internals such as the lexer, parser, code generator, packaging, or editor extension.
 - Do not count raw commit totals.
 - Do not count documentation-only changes or unimplemented features.
 
-## Current feature count
+## Current version calculation
 
-**Current `XXX`: `21`**
+- Major version: `0`
+- Minor version: `0`
+- Language features: `18`
+- Standard-library modules or additions: `3`
+- Feature count: `18 + 3 = 21`; with the minor digit, the middle component is `021`
+- Immediate patches: `9`, written as `09`
+
+**Calculated current version:** `0.021.09`
 
 ### Language features
 
@@ -58,7 +68,7 @@ Use `X.XXX.XX` for i++ compiler versions:
 
 ## Not counted
 
-The following features are not implemented and are not included in `XXX`, per `AGENTS.md`:
+The following features are not implemented and are not included in the feature count, per `AGENTS.md`:
 
 - Tuples
 - Lambdas
@@ -87,7 +97,7 @@ The patches in the current audit cycle are:
 
 Update the version when the implementation changes:
 
-- **Language feature or standard-library module shipped:** increment `XXX` and add it to the current counts.
+- **Language feature or standard-library module shipped:** increment the last two digits of `XXX` and add it to the current counts.
 - **Urgent small fix shipped:** increment `XX` and add it to the immediate-patches list.
 - **Release cut:** reset `XX` to `00`.
 - **Stable `1.000.00` release:** set `X` to `1` only when all release gates pass:
