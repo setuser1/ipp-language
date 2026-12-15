@@ -51,7 +51,7 @@ jobs:
       - name: Upload compiler executable artifact
         uses: actions/upload-artifact@v7
         with:
-          name: hypotenuse-binary-pr${{ github.event.pull_request.number }}
+          name: jpp-binary-pr${{ github.event.pull_request.number }}
           path: dist/hypotenuse
           if-no-files-found: error
 
@@ -70,7 +70,7 @@ jobs:
       - name: Download compiler executable artifact
         uses: actions/download-artifact@v8
         with:
-          name: hypotenuse-binary-pr${{ github.event.pull_request.number }}
+          name: jpp-binary-pr${{ github.event.pull_request.number }}
           path: release/package
 
       - name: Package compiler and iodine
@@ -79,13 +79,13 @@ jobs:
           chmod +x release/package/hypotenuse
           cp -r iodine release/package/iodine
           cd release/package
-          zip -r ../hypotenuse-x86_64.zip hypotenuse iodine
+          zip -r ../jpp-x86_64.zip hypotenuse iodine
 
       - name: Upload x86_64 package artifact
         uses: actions/upload-artifact@v7
         with:
-          name: hypotenuse-x86_64-pr${{ github.event.pull_request.number }}
-          path: release/hypotenuse-x86_64.zip
+          name: jpp-x86_64-pr${{ github.event.pull_request.number }}
+          path: release/jpp-x86_64.zip
           if-no-files-found: error
 
   release:
@@ -105,7 +105,7 @@ jobs:
       - name: Download x86_64 package artifact
         uses: actions/download-artifact@v8
         with:
-          name: hypotenuse-x86_64-pr${{ github.event.pull_request.number }}
+          name: jpp-x86_64-pr${{ github.event.pull_request.number }}
           path: release
 
       - name: Create or update GitHub prerelease
@@ -130,9 +130,9 @@ jobs:
               --prerelease \
               --target "$PR_HEAD_SHA" \
               --repo "$GITHUB_REPOSITORY"
-            gh release upload "$RELEASE_TAG" release/hypotenuse-x86_64.zip --clobber --repo "$GITHUB_REPOSITORY"
+            gh release upload "$RELEASE_TAG" release/jpp-x86_64.zip --clobber --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$RELEASE_TAG" release/hypotenuse-x86_64.zip \
+            gh release create "$RELEASE_TAG" release/jpp-x86_64.zip \
               --title "$RELEASE_TITLE" \
               --notes "$RELEASE_NOTES" \
               --prerelease \
