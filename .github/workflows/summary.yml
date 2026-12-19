@@ -15,11 +15,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Summarize with Ollama Cloud
+      - name: Summarize with OpenRouter
         id: summarize
         env:
-          OLLAMA_KEY: ${{ secrets.OLLAMA_CLOUD_SECRET }}
-          MODEL: gpt-oss:120b-cloud
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          MODEL: openrouter/free
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_BODY: ${{ github.event.issue.body }}
         run: |
@@ -39,16 +39,13 @@ jobs:
                 {"role": "user", "content": $user_msg}
               ],
               "stream": false,
-              "options": {
-                "temperature": 0.2
-              }
+              "temperature": 0.2
             }')
           
-          # Use native Ollama /api/chat format (required for cloud)
-          RESPONSE=$(curl -s -f -X POST https://ollama.com/api/chat \
+          RESPONSE=$(curl -s -f -X POST https://openrouter.ai/api/v1/chat/completions \
             -H "Content-Type: application/json" \
-            -H "Authorization: Bearer $OLLAMA_KEY" \
-            -d "$PAYLOAD" | jq -r '.message.content // empty' || echo "")
+            -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+            -d "$PAYLOAD" | jq -r '.choices[0].message.content // empty' || echo "")
     
           # Fallback if API call failed (e.g., 401, 404, quota, wrong model)
           [ -z "$RESPONSE" ] && RESPONSE="Summary generation failed (API error, quota exceeded, invalid key, or model not available)."
@@ -65,7 +62,7 @@ jobs:
           SUMMARY: ${{ steps.summarize.outputs.summary }}
         run: |
           if [ -z "$SUMMARY" ] || [[ "$SUMMARY" == *"failed"* ]]; then
-            BODY="⚠️ AI summary could not be generated (check Ollama Cloud key/model/quota)."
+            BODY="⚠️ AI summary could not be generated (check OpenRouter API key/model/quota)."
           else
             BODY="# ${SUMMARY}
 
