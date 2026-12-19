@@ -2,12 +2,10 @@
 
 # Path to the parseable regression fixture (quoted where expanded to the shell
 # so paths containing spaces work).
-BASELINE := $(CURDIR)/test/baseline.ctri
-C11_FEATURES := $(CURDIR)/test/c11_features.ctri
-FULL_C11 := $(CURDIR)/test/full_c11.ctri
-TEST_108 := $(CURDIR)/test/test-108.ctri
-TEST_109 := $(CURDIR)/test/test-109.ctri
-TYPEDEF_SIZE_T := $(CURDIR)/test/typedef_size_t.ctri
+BASELINE := $(CURDIR)/test/baseline.ix
+FULL_C11 := $(CURDIR)/test/full_c11.ix
+TYPEDEF_SIZE_T := $(CURDIR)/test/typedef_size_t.ix
+SOURCES := $(wildcard $(CURDIR)/test/*.ix)
 PYINSTALLER_NAME := hypotenuse
 X86_64_ELF_NAME := hypotenuse-x86_64-elf
 X86_64_ELF_IMAGE ?= python:3.14-slim
@@ -26,44 +24,41 @@ run: install
 	python3 src/main.py -t "$(BASELINE)"
 
 # ---------------------------------------------------------------
-# lint: catch syntax errors and undefined names across all source files
+# lint: catch syntax errors and undefined names across all source and test files
 # ---------------------------------------------------------------
 lint:
-	python3 -m pyflakes src/lexer.py src/parser.py src/structure.py src/codegen.py src/assembler.py src/main.py
+	python3 -m pyflakes src test
 
 # ---------------------------------------------------------------
-# typecheck: run the compiler against every .ctri test file and
-#            assert it exits cleanly (non-zero exit = test failure)
-#
-# Note: library_import.ctri requires Linux with standard headers
+# test: compile every .ix fixture and check expected failures
 # ---------------------------------------------------------------
-typecheck:
-	@echo "--- Running compiler over parseable test inputs ---"
-	@echo "  Checking: $(BASELINE)"
-	@python3 src/main.py -t "$(BASELINE)" || (echo "FAILED: baseline.ctri" && exit 1)
-	@echo "  Checking: $(C11_FEATURES)"
-	@python3 src/main.py "$(C11_FEATURES)" > /dev/null || (echo "FAILED: c11_features.ctri" && exit 1)
-	@echo "  Checking: $(FULL_C11)"
-	@python3 src/main.py "$(FULL_C11)" > /dev/null || (echo "FAILED: full_c11.ctri" && exit 1)
-	@echo "  Checking: $(TEST_108)"
-	@python3 src/main.py "$(TEST_108)" > /dev/null || (echo "FAILED: test-108.ctri" && exit 1)
-	@echo "  Checking: $(TEST_109)"
-	@python3 src/main.py "$(TEST_109)" > /dev/null || (echo "FAILED: test-109.ctri" && exit 1)
-	@echo "  Checking: $(TYPEDEF_SIZE_T)"
-	@python3 src/main.py "$(TYPEDEF_SIZE_T)" > /dev/null || (echo "FAILED: typedef_size_t.ctri" && exit 1)
-	@echo "  Checking: $(RETURNS)"
-	@echo "  Checking: $(DYNAM)"
-	@echo "  Checking: $(STRING)"
-	@echo "  Checking: $(STRING_CONCAT)"
-	@echo "  Checking: $(LEN_TEST)"
+test: lint
+	@echo "--- Compiling i++ fixtures ---"
+	@for source in $(SOURCES); do \
+		case "$$source" in \
+			*/allocate_int_small_overflow.ix) \
+				if python3 src/main.py "$$source" > /dev/null 2>&1; then \
+					echo "FAILED (expected rejection): $$source"; exit 1; \
+				fi; \
+				echo "PASS (rejected as expected): $$source" ;; \
+			*/window_rect.ix) \
+				echo "SKIP (requires SDL2 headers): $$source" ;; \
+			*) \
+				python3 src/main.py "$$source" > /dev/null || exit 1; \
+				echo "PASS: $$source" ;; \
+		esac; \
+	done
+
+# ---------------------------------------------------------------
+# typecheck: run the compiler against the key regression fixtures
+# ---------------------------------------------------------------
+typecheck: lint
+	@echo "--- Running compiler over regression fixtures ---"
+	@for source in "$(BASELINE)" "$(FULL_C11)" "$(TYPEDEF_SIZE_T)"; do \
+		echo "  Checking: $$source"; \
+		python3 src/main.py "$$source" > /dev/null || exit 1; \
+	done
 	@echo "--- All inputs passed ---"
-
-# ---------------------------------------------------------------
-# lint: catch syntax errors and undefined names across all source files
-# ---------------------------------------------------------------
-lint:
-	python3 -m pyflakes src/lexer.py src/parser.py src/structure.py src/codegen.py src/codegen/higher.py src/assembler.py src/main.py test/test_ir_module.py
-
 
 # ---------------------------------------------------------------
 # all: install, lint, and build (used by CI)
@@ -97,13 +92,13 @@ binary: build
 # ---------------------------------------------------------------
 container-build:
 	@if command -v container >/dev/null 2>&1; then \
-		@echo "Building compiler with Apple's container CLI..."; \
+		echo "Building compiler with Apple's container CLI..."; \
 		container build --platform linux/amd64 \
 			-t "hypotenuse-container" \
 			-f "$(CURDIR)/Containerfile" \
 			"$(CURDIR)"; \
-	else if command -v docker >/dev/null 2>&1; then \
-		@echo "Using Docker as fallback (Apple container CLI not found). Consider installing https://github.com/apple/container for native Apple Silicon support."; \
+	elif command -v docker >/dev/null 2>&1; then \
+		echo "Using Docker as fallback (Apple container CLI not found). Consider installing https://github.com/apple/container for native Apple Silicon support."; \
 		docker build \
 			--platform linux/amd64 \
 			-t "hypotenuse-container" \
@@ -125,7 +120,7 @@ container-run:
 			-v "$(CURDIR):/work" \
 			-w /work \
 			hypotenuse-container "$@"; \
-	else if command -v docker >/dev/null 2>&1; then \
+	elif command -v docker >/dev/null 2>&1; then \
 		docker run --rm \
 			--platform linux/amd64 \
 			-v "$(CURDIR):/work" \
@@ -142,21 +137,21 @@ container-run:
 # ---------------------------------------------------------------
 container-lint: container-build
 	@if command -v container >/dev/null 2>&1; then \
-		@echo "Running linting with Apple's container CLI..."; \
+		echo "Running linting with Apple's container CLI..."; \
 		container run --platform linux/amd64 \
 			--rm \
 			-v "$(CURDIR):/work" \
 			-w /work \
 			hypotenuse-container \
-			sh -c "python3 -m pyflakes src/lexer.py src/parser.py src/structure.py src/codegen.py src/assembler.py src/main.py"; \
-	else if command -v docker >/dev/null 2>&1; then \
-		@echo "Using Docker as fallback..."; \
+			sh -c "python3 -m pyflakes src test"; \
+	elif command -v docker >/dev/null 2>&1; then \
+		echo "Using Docker as fallback..."; \
 		docker run --rm \
 			--platform linux/amd64 \
 			-v "$(CURDIR):/work" \
 			-w /work \
 			hypotenuse-container \
-			sh -c "python3 -m pyflakes src/lexer.py src/parser.py src/structure.py src/codegen.py src/assembler.py src/main.py"; \
+			sh -c "python3 -m pyflakes src test"; \
 	else \
 		echo "Error: Neither 'container' CLI nor 'docker' found"; \
 		exit 1; \

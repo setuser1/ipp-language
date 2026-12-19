@@ -1,7 +1,5 @@
 """Struct layout computation with C11 padding analysis and cache optimization."""
 
-import platform
-import sys
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
