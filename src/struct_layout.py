@@ -111,12 +111,16 @@ def compute_layout(struct_def, context=None) -> StructLayout:
     max_alignment = 1
     total_padding = 0
     for field_def in fields_def:
-        field_name = getattr(field_def, "name", None) or ""
-        field_type = getattr(field_def, "type", None) or "int"
+        if isinstance(field_def, (tuple, list)) and len(field_def) == 2:
+            field_type, field_name = field_def
+        else:
+            field_name = getattr(field_def, "name", None) or ""
+            field_type = getattr(field_def, "type", None) or "int"
         if isinstance(field_type, list):
             field_type = " ".join(str(t) for t in field_type)
         else:
             field_type = str(field_type)
+        field_name = str(field_name)
         alignment = alignment_of(field_type)
         size = size_of(field_type)
         if alignment > max_alignment:

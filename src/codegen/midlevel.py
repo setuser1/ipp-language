@@ -12,8 +12,8 @@ names so existing callers and tests are unaffected.
 
 from llvmlite import binding, ir
 
-import higher
 import parser
+import type_system
 from lowering_optimizer import (
     FunctionLoweringContext,
     LoweringContext,
@@ -57,7 +57,7 @@ class MidLevelLowerer(LoweringOptimizerMixin):
             )
 
         normalized_params = [
-            higher.front._normalize_parameter(parameter)
+            type_system.normalize_parameter(parameter)
             for parameter in function_node.params
         ]
         parameter_names = [name for _, name in normalized_params]
@@ -84,7 +84,7 @@ class MidLevelLowerer(LoweringOptimizerMixin):
 
         return_type = " ".join(function_node.ret_type.split())
         try:
-            expected_return_type = higher.front._llvm_type(return_type)
+            expected_return_type = type_system.llvm_type(return_type)
         except ValueError as exc:
             raise MidLevelLoweringError(
                 f"unsupported return type '{return_type}' for function "
@@ -100,7 +100,7 @@ class MidLevelLowerer(LoweringOptimizerMixin):
             function.args,
         ):
             try:
-                expected_parameter_type = higher.front._llvm_type(parameter_type)
+                expected_parameter_type = type_system.llvm_type(parameter_type)
             except ValueError as exc:
                 raise MidLevelLoweringError(
                     f"unsupported parameter type '{parameter_type}' for "
@@ -253,7 +253,7 @@ class MidLevelLowerer(LoweringOptimizerMixin):
                 f"duplicate local declaration '{node.name}' in the same scope"
             )
         try:
-            value_type = higher.front._llvm_type(node.var_type)
+            value_type = type_system.llvm_type(node.var_type)
         except ValueError as exc:
             raise MidLevelLoweringError(
                 f"unsupported local type '{node.var_type}' for '{node.name}'"

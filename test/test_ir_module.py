@@ -745,6 +745,60 @@ class IRModuleTests(unittest.TestCase):
                 context,
             )
 
+    def test_front_tracks_using_import_metadata(self):
+        prepass = higher.front(
+            parser.Program(
+                declarations=[
+                    parser.UsingDecl(
+                        item="printd",
+                        source='"mylib.ih"',
+                        alias="printer",
+                    )
+                ]
+            )
+        )
+
+        handoff = prepass.process()
+
+        self.assertEqual(
+            handoff["ir"]["imports"],
+            [
+                {
+                    "kind": "using",
+                    "item": "printd",
+                    "source": '"mylib.ih"',
+                    "alias": "printer",
+                }
+            ],
+        )
+
+    def test_midlevel_rejects_asm_block_with_explicit_diagnostic(self):
+        function = parser.Function(
+            ret_type="void",
+            name="with_asm",
+            params=[],
+            body=parser.Compound(
+                stmts=[
+                    parser.AsmBlock(
+                        ret_type=None,
+                        name=None,
+                        params=[],
+                        lines=[],
+                        is_function=False,
+                    )
+                ]
+            ),
+        )
+        prepass = higher.front(parser.Program(declarations=[function]))
+        prepass.process()
+        lowerer = midlevel.MidLevelLowerer(prepass.ir_module)
+
+        with self.assertRaisesRegex(
+            midlevel.UnsupportedMidLevelLoweringError,
+            "unsupported statement node 'AsmBlock'",
+        ):
+            lowerer.lower_function(function)
+
 
 if __name__ == "__main__":
     unittest.main()
