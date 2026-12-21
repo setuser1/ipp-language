@@ -93,6 +93,12 @@ The patches in the current audit cycle are:
 8. English header warning
 9. ARM64 syscall revert
 
+The 39 commits preceding the OpenRouter update in PR #154 do not add to the patch count:
+
+- Documentation and version-format changes are excluded.
+- PR-agent, labeler, CI, packaging, release, and OpenRouter workflow changes are toolchain/internal changes.
+- Midlevel IR lowering and optimizer changes are not counted until they are wired into the shipped compiler path.
+
 ## Recompute after changes
 
 Update the version when the implementation changes:
