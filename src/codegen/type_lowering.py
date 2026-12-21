@@ -34,50 +34,29 @@ def cast_value(value, target_type, unsigned, builder, target_unsigned=None):
 def coerce_pair(left, right, left_unsigned, right_unsigned, builder):
     if left.type == right.type:
         return left, right
-    if is_numeric_type(left.type) and is_numeric_type(right.type):
-        if isinstance(left.type, (ir.FloatType, ir.DoubleType)) or isinstance(
-            right.type, (ir.FloatType, ir.DoubleType)
-        ):
-            target_type = (
-                ir.DoubleType()
-                if isinstance(left.type, ir.DoubleType)
-                or isinstance(right.type, ir.DoubleType)
-                else ir.FloatType()
-            )
-        else:
-            target_type = ir.IntType(max(left.type.width, right.type.width))
-        return (
-            cast_value(left, target_type, left_unsigned, builder),
-            cast_value(right, target_type, right_unsigned, builder),
-        )
-    raise ValueError(f"incompatible expression types '{left.type}' and '{right.type}'")
+    if not (is_numeric_type(left.type) and is_numeric_type(right.type)):
+        raise ValueError(f"incompatible expression types '{left.type}' and '{right.type}'")
+    target_type = _common_numeric_type(left.type, right.type)
+    return (
+        cast_value(left, target_type, left_unsigned, builder),
+        cast_value(right, target_type, right_unsigned, builder),
+    )
+
+
+def _common_numeric_type(left_type, right_type):
+    if isinstance(left_type, ir.IntType) and isinstance(right_type, ir.IntType):
+        return ir.IntType(max(left_type.width, right_type.width))
+    if isinstance(left_type, ir.DoubleType) or isinstance(right_type, ir.DoubleType):
+        return ir.DoubleType()
+    return ir.FloatType()
 
 
 def common_value_type(left_type, right_type):
     if left_type == right_type:
         return left_type
-    if isinstance(left_type, ir.IntType) and isinstance(right_type, ir.IntType):
-        return ir.IntType(max(left_type.width, right_type.width))
-    numeric_types = (ir.IntType, ir.FloatType, ir.DoubleType)
-    float_types = (ir.FloatType, ir.DoubleType)
-    if (
-        isinstance(left_type, numeric_types)
-        and isinstance(right_type, numeric_types)
-        and (
-            isinstance(left_type, float_types)
-            or isinstance(right_type, float_types)
-        )
-    ):
-        return (
-            ir.DoubleType()
-            if isinstance(left_type, ir.DoubleType)
-            or isinstance(right_type, ir.DoubleType)
-            else ir.FloatType()
-        )
-    raise ValueError(
-        f"incompatible conditional expression types '{left_type}' "
-        f"and '{right_type}'"
-    )
+    if is_numeric_type(left_type) and is_numeric_type(right_type):
+        return _common_numeric_type(left_type, right_type)
+    raise ValueError(f"incompatible conditional expression types '{left_type}' and '{right_type}'")
 
 
 def is_numeric_type(value_type):
@@ -85,8 +64,7 @@ def is_numeric_type(value_type):
 
 
 def is_unsigned_type(type_name):
-    normalized = " ".join(type_name.split())
-    return normalized.startswith("unsigned")
+    return " ".join(type_name.split()).startswith("unsigned")
 
 
 def pointee_type(type_name):

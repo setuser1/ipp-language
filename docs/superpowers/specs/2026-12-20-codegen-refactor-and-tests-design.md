@@ -10,7 +10,7 @@ its current compilation behavior.
 
 - Give shared LLVM type mapping and parameter normalization one neutral owner.
 - Separate type conversion/coercion from expression dispatch.
-- Make optimizer pass inputs, mutations, and ordering explicit and testable.
+- Make optimizer pass ordering and results explicit and testable.
 - Add focused tests for the extracted responsibilities and optimizer passes,
   plus regression coverage for representative pipeline behavior.
 - Keep AST traversal safe when a pass replaces or removes nodes.

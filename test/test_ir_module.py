@@ -746,57 +746,18 @@ class IRModuleTests(unittest.TestCase):
             )
 
     def test_front_tracks_using_import_metadata(self):
-        prepass = higher.front(
-            parser.Program(
-                declarations=[
-                    parser.UsingDecl(
-                        item="printd",
-                        source='"mylib.ih"',
-                        alias="printer",
-                    )
-                ]
-            )
-        )
-
-        handoff = prepass.process()
-
-        self.assertEqual(
-            handoff["ir"]["imports"],
-            [
-                {
-                    "kind": "using",
-                    "item": "printd",
-                    "source": '"mylib.ih"',
-                    "alias": "printer",
-                }
-            ],
-        )
+        declaration = parser.UsingDecl(item="printd", source='"mylib.ih"', alias="printer")
+        handoff = higher.front(parser.Program(declarations=[declaration])).process()
+        expected = [{"kind": "using", "item": "printd", "source": '"mylib.ih"', "alias": "printer"}]
+        self.assertEqual(handoff["ir"]["imports"], expected)
 
     def test_midlevel_rejects_asm_block_with_explicit_diagnostic(self):
-        function = parser.Function(
-            ret_type="void",
-            name="with_asm",
-            params=[],
-            body=parser.Compound(
-                stmts=[
-                    parser.AsmBlock(
-                        ret_type=None,
-                        name=None,
-                        params=[],
-                        lines=[],
-                        is_function=False,
-                    )
-                ]
-            ),
-        )
+        asm = parser.AsmBlock(ret_type=None, name=None, params=[], lines=[], is_function=False)
+        function = parser.Function(ret_type="void", name="with_asm", params=[], body=parser.Compound(stmts=[asm]))
         prepass = higher.front(parser.Program(declarations=[function]))
         prepass.process()
         lowerer = midlevel.MidLevelLowerer(prepass.ir_module)
-
-        with self.assertRaisesRegex(
-            midlevel.UnsupportedMidLevelLoweringError,
-            "unsupported statement node 'AsmBlock'",
-        ):
+        with self.assertRaisesRegex(midlevel.UnsupportedMidLevelLoweringError, "unsupported statement node 'AsmBlock'"):
             lowerer.lower_function(function)
 
 

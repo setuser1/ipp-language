@@ -102,7 +102,7 @@ class OptimizationResult:
 
 @dataclass
 class OptimizationContext:
-    """Shared AST and analysis state passed through optimizer stages."""
+    """Shared AST and analysis state for optimizer stages."""
 
     ast: Any
     structor: Any
@@ -117,128 +117,95 @@ class OptimizationContext:
 
 @dataclass(frozen=True)
 class OptimizationPass:
-    """One ordered optimizer stage and its declared context effects."""
+    """One ordered optimizer stage."""
 
     name: str
-    reads: tuple[str, ...]
-    mutates: tuple[str, ...]
-    run: Callable[[OptimizationContext], bool]
+    run: Callable[[], bool]
 
 
 class Optimizer:
     def __init__(self, ast, structor, layouts=None):
         self.context = OptimizationContext(ast, structor, layouts or {})
+        self.ast = self.context.ast
+        self.structor = self.context.structor
+        self.layouts = self.context.layouts
+        self._changes = self.context.changes
+        self._typedefs = self.context.typedefs
+        self._used_static_funcs = self.context.used_static_funcs
+        self._defined_static_funcs = self.context.defined_static_funcs
+        self._used_static_vars = self.context.used_static_vars
+        self._defined_static_vars = self.context.defined_static_vars
         self.pass_results = {}
         self.passes = (
-            OptimizationPass(
-                "collect_typedefs", ("ast",), ("typedefs",), self._collect_typedefs
-            ),
-            OptimizationPass(
-                "collect_static_symbols",
-                ("ast",),
-                ("static_symbols",),
-                self._collect_static_symbols,
-            ),
-            OptimizationPass(
-                "resolve_typedefs", ("typedefs",), ("changes",), self._resolve_typedefs_pass
-            ),
-            OptimizationPass(
-                "constant_fold", ("ast",), ("ast", "changes"), self._constant_fold_pass
-            ),
-            OptimizationPass(
-                "dead_code", ("ast",), ("ast", "changes"), self._dead_code_pass
-            ),
-            OptimizationPass(
-                "struct_layout", ("ast",), ("layouts",), self._struct_layout_pass
-            ),
-            OptimizationPass(
-                "padding_analysis", ("layouts",), ("changes",), self._padding_analysis_pass
-            ),
-            OptimizationPass(
-                "cache_line_analysis",
-                ("layouts",),
-                ("changes",),
-                self._cache_line_opt_pass,
-            ),
-            OptimizationPass(
-                "remove_unused_symbols",
-                ("ast", "static_symbols"),
-                ("ast", "changes"),
-                self._remove_unused_pass,
-            ),
-            OptimizationPass(
-                "return_path_validation",
-                ("ast",),
-                ("changes",),
-                self._return_check_pass,
-            ),
+            OptimizationPass("collect_typedefs", self._collect_typedefs),
+            OptimizationPass("collect_static_symbols", self._collect_static_symbols),
+            OptimizationPass("resolve_typedefs", self._resolve_typedefs_pass),
+            OptimizationPass("constant_fold", self._constant_fold_pass),
+            OptimizationPass("dead_code", self._dead_code_pass),
+            OptimizationPass("struct_layout", self._struct_layout_pass),
+            OptimizationPass("padding_analysis", self._padding_analysis_pass),
+            OptimizationPass("cache_line_analysis", self._cache_line_opt_pass),
+            OptimizationPass("remove_unused_symbols", self._remove_unused_pass),
+            OptimizationPass("return_path_validation", self._return_check_pass),
         )
 
     def optimize(self) -> OptimizationResult:
         """Run all optimization passes. Returns modified AST and report."""
         for optimization_pass in self.passes:
-            self.pass_results[optimization_pass.name] = optimization_pass.run(
-                self.context
-            )
+            self.pass_results[optimization_pass.name] = optimization_pass.run()
         return OptimizationResult(
-            ast=self.context.ast,
-            layouts=self.context.layouts,
-            report=self._generate_report(self.context),
-            changes=self.context.changes,
+            ast=self.ast,
+            layouts=self.layouts,
+            report=self._generate_report(),
+            changes=self._changes,
         )
 
-    def _collect_typedefs(self, context):
+    def _collect_typedefs(self):
         """Collect all typedef declarations."""
-        for node in self._walk_ast(context.ast):
+        for node in self._walk_ast(self.ast):
             if isinstance(node, Typedef) or getattr(node, "node_type", None) == "TYPEDEF":
                 alias = getattr(node, "name", None) or getattr(node, "alias", None)
-                underlying = (
-                    getattr(node, "underlying", None)
-                    or getattr(node, "type", None)
-                    or getattr(node, "actual_type", None)
-                )
+                underlying = getattr(node, "underlying", None) or getattr(node, "type", None)
+                underlying = underlying or getattr(node, "actual_type", None)
                 if alias and underlying:
-                    context.typedefs[alias] = underlying
+                    self._typedefs[alias] = underlying
         return False
 
-    def _collect_static_symbols(self, context):
+    def _collect_static_symbols(self):
         """Collect static function and variable definitions and usages."""
-        for node in self._walk_ast(context.ast):
+        for node in self._walk_ast(self.ast):
             if isinstance(node, Function) and getattr(node, "storage", None) == "static":
-                context.defined_static_funcs.add(node.name)
+                self._defined_static_funcs.add(node.name)
             if isinstance(node, Declaration) and getattr(node, "storage", None) == "static":
-                context.defined_static_vars.add(node.name)
+                self._defined_static_vars.add(node.name)
             if isinstance(node, Call) and isinstance(node.callee, Var):
-                context.used_static_funcs.add(node.callee.name)
+                self._used_static_funcs.add(node.callee.name)
         return False
 
-    @staticmethod
-    def _resolve_typedefs(type_str: str, typedefs: Dict[str, str]) -> str:
+    def _resolve_typedefs(self, type_str: str) -> str:
         """Resolve typedef chain to canonical type."""
-        if type_str not in typedefs:
+        if type_str not in self._typedefs:
             return type_str
         visited = set()
         current = type_str
-        while current in typedefs and current not in visited:
+        while current in self._typedefs and current not in visited:
             visited.add(current)
-            current = typedefs[current]
+            current = self._typedefs[current]
         return current
 
-    def _resolve_typedefs_pass(self, context):
+    def _resolve_typedefs_pass(self):
         """Pass 1: Resolve typedef chains to canonical types."""
         resolved_count = sum(
-            1
-            for alias in context.typedefs
-            if self._resolve_typedefs(alias, context.typedefs) != alias
+            1 for alias in self._typedefs if self._resolve_typedefs(alias) != alias
         )
         if resolved_count > 0:
-            context.changes.append(f"Typedef resolved: {resolved_count} chains")
+            self._changes.append(f"Typedef resolved: {resolved_count} chains")
         return False
 
-    def _constant_fold_pass(self, context):
+    def _constant_fold_pass(self):
         """Pass 2: Fold constant binary expressions at compile time."""
         folded = 0
-        for node in self._walk_ast(context.ast):
+        for node in self._walk_ast(self.ast):
             if isinstance(node, Binary):
                 result = self._try_fold_binary(node)
             elif isinstance(node, Unary):
@@ -246,9 +213,9 @@ class Optimizer:
             else:
                 continue
             if result is not None:
-                folded += self._replace_node(context, node, result)
+                folded += self._replace_node(node, result)
         if folded > 0:
-            context.changes.append(f"Constant fold: {folded} expressions")
+            self._changes.append(f"Constant fold: {folded} expressions")
         return folded > 0
 
     def _try_fold_binary(self, node: Binary) -> Optional[Node]:
@@ -282,12 +249,11 @@ class Optimizer:
                 try:
                     value = ast.literal_eval(value)
                 except (SyntaxError, ValueError):
-                    if value.lower().endswith("f"):
-                        try:
-                            value = float(value[:-1])
-                        except ValueError:
-                            return None
-                    else:
+                    if not value.lower().endswith("f"):
+                        return None
+                    try:
+                        value = float(value[:-1])
+                    except ValueError:
                         return None
             return value if isinstance(value, (bool, int, float)) else None
         if isinstance(node, (Binary, Unary)):
@@ -336,44 +302,39 @@ class Optimizer:
         return Literal(value=value)
 
     def _is_single_precision_expression(self, node) -> bool:
-        float_literals = []
-        for current in self._walk_ast(node):
-            if not isinstance(current, Literal) or not isinstance(current.value, str):
-                continue
-            value = current.value.lower()
-            if value.startswith(("'", '"')):
-                continue
-            if "." in value or "e" in value or "p" in value:
-                float_literals.append(value)
-        return bool(float_literals) and all(
-            value.endswith("f") for value in float_literals
-        )
+        floats = [
+            literal.value.lower()
+            for literal in self._walk_ast(node)
+            if isinstance(literal, Literal)
+            and isinstance(literal.value, str)
+            and not literal.value.startswith(("'", '"'))
+            and any(char in literal.value.lower() for char in ".ep")
+        ]
+        return bool(floats) and all(value.endswith("f") for value in floats)
 
-    def _dead_code_pass(self, context):
+    def _dead_code_pass(self):
         """Pass 3: Remove unreachable code and empty blocks."""
         removed = 0
-        removed += self._remove_empty_compounds(context)
-        removed += self._remove_unreachable_after_control(context)
-        removed += self._simplify_constant_conditions(context)
+        removed += self._remove_empty_compounds()
+        removed += self._remove_unreachable_after_control()
+        removed += self._simplify_constant_conditions()
         if removed > 0:
-            context.changes.append(f"Dead code removed: {removed} blocks/statements")
+            self._changes.append(f"Dead code removed: {removed} blocks/statements")
         return removed > 0
 
-    def _remove_empty_compounds(self, context) -> int:
+    def _remove_empty_compounds(self) -> int:
         """Remove compound blocks with no statements."""
         return sum(
             1
-            for node in self._walk_ast(context.ast)
-            if isinstance(node, Compound)
-            and not node.stmts
-            and self._try_remove_node(context, node)
+            for node in self._walk_ast(self.ast)
+            if isinstance(node, Compound) and not node.stmts and self._try_remove_node(node)
         )
 
-    def _remove_unreachable_after_control(self, context) -> int:
+    def _remove_unreachable_after_control(self) -> int:
         """Remove unreachable code after return/break/continue."""
         return sum(
             self._remove_unreachable_in_branch(node)
-            for node in self._walk_ast(context.ast)
+            for node in self._walk_ast(self.ast)
             if isinstance(node, (If, While, For))
         )
 
@@ -403,10 +364,10 @@ class Optimizer:
                     return True
         return False
 
-    def _simplify_constant_conditions(self, context) -> int:
+    def _simplify_constant_conditions(self) -> int:
         """Simplify if statements with constant conditions."""
         removed = 0
-        for node in self._walk_ast(context.ast):
+        for node in self._walk_ast(self.ast):
             if not isinstance(node, If):
                 continue
             condition = self._eval_constant(node.cond)
@@ -414,56 +375,56 @@ class Optimizer:
                 continue
             replacement = node.then_branch if condition else node.else_branch
             if replacement is not None or condition:
-                if self._try_replace_with(context, node, replacement):
+                if self._replace_node(node, replacement):
                     removed += 1
-            elif self._try_remove_node(context, node):
+            elif self._try_remove_node(node):
                 removed += 1
         return removed
 
-    def _struct_layout_pass(self, context):
+    def _struct_layout_pass(self):
         """Pass 4: Compute layout for all struct definitions."""
-        for node in self._walk_ast(context.ast):
+        for node in self._walk_ast(self.ast):
             if isinstance(node, StructDef) or getattr(node, "node_type", None) == "STRUCT_DEF":
                 name = getattr(node, "name", None) or getattr(node, "tag", None)
                 if name:
-                    context.layouts[name] = compute_layout(node)
+                    self.layouts[name] = compute_layout(node)
         return False
 
-    def _padding_analysis_pass(self, context):
+    def _padding_analysis_pass(self):
         """Pass 5: Analyze padding overhead per struct."""
-        if context.layouts:
-            context.changes.append("Padding analysis completed")
+        if self.layouts:
+            self._changes.append("Padding analysis completed")
         return False
 
-    def _cache_line_opt_pass(self, context):
+    def _cache_line_opt_pass(self):
         """Pass 6: Suggest field reordering for better cache density."""
         suggestions = [
             name
-            for name, layout in context.layouts.items()
+            for name, layout in self.layouts.items()
             if layout.padding_bytes > 0
             and [field.name for field in suggest_reordering(layout.fields)]
             != [field.name for field in layout.fields]
         ]
         if suggestions:
-            context.changes.append(f"Cache suggestions: {len(suggestions)} structs")
+            self._changes.append(f"Cache suggestions: {len(suggestions)} structs")
         return False
 
-    def _remove_unused_pass(self, context):
+    def _remove_unused_pass(self):
         """Pass 7: Remove unused static functions and variables."""
-        unused_funcs = context.defined_static_funcs - context.used_static_funcs
-        unused_vars = context.defined_static_vars - context.used_static_vars
+        unused_funcs = self._defined_static_funcs - self._used_static_funcs
+        unused_vars = self._defined_static_vars - self._used_static_vars
         removed = 0
         for names, node_type in ((unused_funcs, Function), (unused_vars, Declaration)):
             for name in names:
-                if self._remove_static_declaration(context, name, node_type):
+                if self._remove_static_declaration(name, node_type):
                     removed += 1
         if removed > 0:
-            context.changes.append(f"Removed unused: {removed} static declarations")
+            self._changes.append(f"Removed unused: {removed} static declarations")
         return removed > 0
 
-    def _remove_static_declaration(self, context, name: str, node_type: type) -> bool:
+    def _remove_static_declaration(self, name: str, node_type: type) -> bool:
         """Remove a static function or variable declaration by name."""
-        declarations = getattr(context.ast, "declarations", [])
+        declarations = getattr(self.ast, "declarations", [])
         for i, decl in enumerate(declarations):
             if (
                 isinstance(decl, node_type)
@@ -474,15 +435,15 @@ class Optimizer:
                 return True
         return False
 
-    def _return_check_pass(self, context):
+    def _return_check_pass(self):
         """Pass 8: Verify non-void functions have return statements."""
-        for node in self._walk_ast(context.ast):
+        for node in self._walk_ast(self.ast):
             if (
                 isinstance(node, Function)
                 and getattr(node, "ret_type", "void") not in ("void", "auto")
                 and not self._has_return(node.body)
             ):
-                context.changes.append(
+                self._changes.append(
                     f"Warning: function '{node.name}' may lack return statement"
                 )
         return False
@@ -501,12 +462,12 @@ class Optimizer:
             return self._has_return(node.body)
         return False
 
-    def _generate_report(self, context) -> str:
+    def _generate_report(self) -> str:
         """Generate the optimization report."""
         lines = ["=== i++ Optimizer Report ===", ""]
-        if context.layouts:
+        if self.layouts:
             lines.append("Struct Layout Analysis:")
-            for name, layout in sorted(context.layouts.items()):
+            for name, layout in sorted(self.layouts.items()):
                 lines.append(
                     f"  {name} ({layout.total_size} bytes, alignment {layout.alignment})"
                 )
@@ -524,13 +485,13 @@ class Optimizer:
             lines.extend(
                 f"  {name}: {layout.padding_bytes}/{layout.total_size} bytes "
                 f"({layout.cache_efficiency:.0f}% efficiency)"
-                for name, layout in sorted(context.layouts.items())
+                for name, layout in sorted(self.layouts.items())
             )
             lines.append("")
-        if context.changes:
+        if self._changes:
             lines.append("Optimizations Applied:")
-            lines.extend(f"  - {change}" for change in context.changes)
-            lines.extend(["", f"Total changes: {len(context.changes)}"])
+            lines.extend(f"  - {change}" for change in self._changes)
+            lines.extend(["", f"Total changes: {len(self._changes)}"])
         else:
             lines.append("No optimizations applied.")
         return "\n".join(lines)
@@ -571,20 +532,20 @@ class Optimizer:
         else:
             getattr(parent, attr)[index] = new_node
 
-    def _replace_node(self, context, old_node, new_node):
+    def _replace_node(self, old_node, new_node):
         """Replace a node in the AST with a new node."""
-        location = self._first_location(context, old_node)
+        location = self._first_location(old_node)
         if location is None:
             return False
         self._apply_location(location, new_node)
         return True
 
-    def _first_location(self, context, target):
-        return next(self._find_node_location(context, target), None)
+    def _first_location(self, target):
+        return next(self._find_node_location(target), None)
 
-    def _find_node_location(self, context, target):
+    def _find_node_location(self, target):
         """Find parent of target node. Yields (parent, attr, index) tuples."""
-        for node in self._walk_ast(context.ast):
+        for node in self._walk_ast(self.ast):
             for node_type, attributes in _CHILD_ATTRIBUTES:
                 if not isinstance(node, node_type):
                     continue
@@ -606,17 +567,9 @@ class Optimizer:
                             if child is target:
                                 yield node, "cases", (case_index, value_index)
 
-    def _try_replace_with(self, context, old_node, new_node):
-        """Try to replace a node with another node."""
-        location = self._first_location(context, old_node)
-        if location is None:
-            return False
-        self._apply_location(location, new_node)
-        return True
-
-    def _try_remove_node(self, context, node) -> bool:
+    def _try_remove_node(self, node) -> bool:
         """Try to remove a node from the AST."""
-        location = self._first_location(context, node)
+        location = self._first_location(node)
         if location is None or location[2] is None or isinstance(location[2], tuple):
             return False
         parent, attr, index = location

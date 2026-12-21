@@ -2,6 +2,13 @@
 
 from llvmlite import ir
 
+_LLVM_TYPES = {
+    "void": ir.VoidType(), "char": ir.IntType(8), "short": ir.IntType(16),
+    "int": ir.IntType(32), "unsigned": ir.IntType(32), "unsigned int": ir.IntType(32),
+    "long": ir.IntType(64), "unsigned long": ir.IntType(64),
+    "float": ir.FloatType(), "double": ir.DoubleType(), "string": ir.PointerType(),
+}
+
 
 def normalize_parameter(parameter):
     """Return a parser parameter as a validated (type, name) pair."""
@@ -18,21 +25,6 @@ def llvm_type(type_name: str) -> ir.Type:
     type_name = " ".join(type_name.split())
     if type_name.endswith("*"):
         return ir.PointerType()
-
-    llvm_types = {
-        "void": ir.VoidType(),
-        "char": ir.IntType(8),
-        "short": ir.IntType(16),
-        "int": ir.IntType(32),
-        "unsigned": ir.IntType(32),
-        "unsigned int": ir.IntType(32),
-        "long": ir.IntType(64),
-        "unsigned long": ir.IntType(64),
-        "float": ir.FloatType(),
-        "double": ir.DoubleType(),
-        "string": ir.PointerType(),
-    }
-    try:
-        return llvm_types[type_name]
-    except KeyError as exc:
-        raise ValueError(f"unsupported LLVM type: {type_name}") from exc
+    if type_name not in _LLVM_TYPES:
+        raise ValueError(f"unsupported LLVM type: {type_name}")
+    return _LLVM_TYPES[type_name]
