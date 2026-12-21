@@ -4,6 +4,7 @@
 *
 !*/
 !*.*
+!VERSION
 
 .ai-stuff/
 .ruff_cache/

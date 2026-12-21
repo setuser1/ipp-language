@@ -1,0 +1,108 @@
+# i++ Compiler Version
+
+**Current version:** `0.021.09`
+
+## Version format
+
+Use `X.XXX.XX` for i++ compiler versions:
+
+| Component | Meaning |
+| --- | --- |
+| `X` | Major version. It remains `0` while i++ is pre-stable and becomes `1` only at `1.000.00`, once every release gate passes. |
+| First digit of `XXX` | Minor version, written as one digit. |
+| Last two digits of `XXX` | Number of shipped language features and standard-library modules, zero-padded to two digits. |
+| `XX` | Number of immediate patches in the current development cycle. It resets to `00` when a release is cut. |
+
+Build the middle component by concatenating the minor version and the two-digit feature count. For example, `0.121.09` means major `0`, minor `1`, `21` shipped features or modules, and `09` immediate patches.
+
+## Counting policy
+
+> The last two digits of `XXX` count only implemented, user-facing language features and standard-library modules.
+
+- Count one value for each distinct capability.
+- Do not count toolchain internals such as the lexer, parser, code generator, packaging, or editor extension.
+- Do not count raw commit totals.
+- Do not count documentation-only changes or unimplemented features.
+
+## Current version calculation
+
+- Major version: `0`
+- Minor version: `0`
+- Language features: `18`
+- Standard-library modules or additions: `3`
+- Feature count: `18 + 3 = 21`; with the minor digit, the middle component is `021`
+- Immediate patches: `9`, written as `09`
+
+**Calculated current version:** `0.021.09`
+
+### Language features
+
+**18 implemented:**
+
+1. C11 primitive types
+2. Pointers
+3. Arrays, including multidimensional arrays, initializers, and designators
+4. `string`, with first-class usage and automatic memory management
+5. `auto`, with inferred types
+6. Dynamic arrays with `push`, `pop`, and `remove`
+7. `len()` built-in
+8. Plain structs, including `string` and dynamic-array members
+9. Unions
+10. Enums
+11. `typedef`, including `size_t` aliases
+12. Storage qualifiers and `sizeof`
+13. Control flow: `if`, `else`, `while`, `do`, `for`, `switch`, `case`, `default`, `break`, `continue`, `return`, and `goto`
+14. Functions, including definitions, calls, prototypes, variadic functions, and casts
+15. Heap allocation with `allocate` and `free`
+16. Inline assembly using x86_64 Linux NASM blocks
+17. Namespaces, with `space` declarations and `@` access
+18. Selective imports using `using` and `expose`, with used-only insertion
+
+### Standard library
+
+**3 implemented modules or additions:**
+
+- Iodine `printd`
+- Iodine string and streamer libraries
+- Fork additions from `pr138-fork`
+
+## Not counted
+
+The following features are not implemented and are not included in the feature count, per `AGENTS.md`:
+
+- Tuples
+- Lambdas
+- Typed struct inheritance
+- Struct `init` and `end` blocks with member functions
+- `autoremove`
+- Robbery
+
+## Immediate patches
+
+**Current `XX`: `09`**
+
+The patches in the current audit cycle are:
+
+1. `-t` / `--tokens` wiring
+2. Makefile `.ix` targets and test rule
+3. Bad-extension exit code
+4. `-a` ASM architecture detection
+5. `-c -o .c` clobber fix
+6. CI `PYTHONPATH` scope
+7. Container recipe syntax and paths
+8. English header warning
+9. ARM64 syscall revert
+
+## Recompute after changes
+
+Update the version when the implementation changes:
+
+- **Language feature or standard-library module shipped:** increment the last two digits of `XXX` and add it to the current counts.
+- **Urgent small fix shipped:** increment `XX` and add it to the immediate-patches list.
+- **Release cut:** reset `XX` to `00`.
+- **Stable `1.000.00` release:** set `X` to `1` only when all release gates pass:
+  - The compiler is stable, with no open correctness bugs.
+  - Struct classes are implemented, including `init`, `end`, and member functions.
+  - x86_64 assembly is solid.
+  - The deprecated ARM64/Mach-O backend is removed.
+  - The compiler is ready for self-hosting.

@@ -1,17 +1,89 @@
-# .github/labeler.yml
+changed-files-labels-limit: 6
+
 documentation:
-  - changed-files:
-      - any-glob-to-any-file:
-          - '**/*.md'
-          - '**/*.txt'
+  - any:
+      - head-branch: ['^(docs|documentation)/']
+      - changed-files:
+          - any-glob-to-any-file:
+              - 'docs/**'
+              - '**/*.md'
+              - '**/*.txt'
 
 update/addition:
   - changed-files:
       - any-glob-to-any-file:
-          - '**/*.py'
-          - '**/*.txt'
+          - 'src/**'
+          - 'iodine/**'
+          - 'test/**'
+          - 'tests/**'
           - '**/*.ix'
+          - '**/*.py'
+          - '**/*.ih'
           - 'Makefile'
           - '.gitignore'
           - '.gitattributes'
-          - '.github/workflows/**/*.yml'
+          - '.github/workflows/**'
+          - '.github/labeler.yml'
+
+"area: compiler":
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'src/**'
+
+"area: standard library":
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'iodine/**'
+
+"area: tests and examples":
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'test/**'
+          - 'tests/**'
+          - 'examples/**'
+
+"area: documentation":
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'docs/**'
+          - '**/*.md'
+          - '**/*.txt'
+
+"area: ci":
+  - changed-files:
+      - any-glob-to-any-file:
+          - '.github/workflows/**'
+          - '.github/labeler.yml'
+          - '.github/labeler.yaml'
+
+"area: build":
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'Makefile'
+          - 'requirements*.txt'
+          - 'pyproject.toml'
+          - 'setup.py'
+
+bug:
+  - head-branch:
+      - '^(fix|bugfix|bug)/'
+
+Feature-Suggestion:
+  - head-branch:
+      - '^(feature|feat)/'
+
+patch:
+  - any:
+      - head-branch:
+          - '^(patch|hotfix)/'
+      - changed-files:
+          - any-glob-to-any-file:
+              - 'src/**'
+              - 'iodine/**'
+              - 'test/**'
+              - 'tests/**'
+              - 'docs/**'
+              - '**/*.py'
+              - '**/*.ix'
+              - '**/*.ih'
+              - '**/*.md'
