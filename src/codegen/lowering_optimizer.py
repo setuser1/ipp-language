@@ -578,26 +578,14 @@ class LoweringOptimizerMixin:
 
     def _coerce_pair(self, left, right, left_unsigned, right_unsigned, builder):
         try:
-            return type_lowering.coerce_pair(
-                left,
-                right,
-                left_unsigned,
-                right_unsigned,
-                builder,
-            )
+            return type_lowering.coerce_pair(left, right, left_unsigned, right_unsigned, builder)
         except ValueError as exc:
             raise MidLevelLoweringError(str(exc)) from exc
 
     @staticmethod
     def _cast_value(value, target_type, unsigned, builder, target_unsigned=None):
         try:
-            return type_lowering.cast_value(
-                value,
-                target_type,
-                unsigned,
-                builder,
-                target_unsigned,
-            )
+            return type_lowering.cast_value(value, target_type, unsigned, builder, target_unsigned)
         except ValueError as exc:
             raise MidLevelLoweringError(str(exc)) from exc
 

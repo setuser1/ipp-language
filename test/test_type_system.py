@@ -14,14 +14,10 @@ class TypeSystemTests(unittest.TestCase):
                 normalize_parameter(parameter)
 
     def test_llvm_type_maps_supported_types_and_normalizes_whitespace(self):
-        self.assertEqual(str(llvm_type(" unsigned   int ")), "i32")
-        self.assertEqual(str(llvm_type("long")), "i64")
-        self.assertEqual(str(llvm_type("char *")), "ptr")
+        for name, expected in ((" unsigned   int ", "i32"), ("long", "i64"), ("char *", "ptr")):
+            with self.subTest(name=name):
+                self.assertEqual(str(llvm_type(name)), expected)
 
     def test_llvm_type_rejects_unsupported_types(self):
         with self.assertRaisesRegex(ValueError, "unsupported LLVM type"):
             llvm_type("struct Point")
-
-
-if __name__ == "__main__":
-    unittest.main()
