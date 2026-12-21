@@ -12,11 +12,20 @@ jobs:
   pr_agent_job:
     runs-on: ubuntu-latest
     steps:
+      - name: Check OpenRouter API key
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_SECRET }}
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "::error::Repository secret OPENROUTER_SECRET is missing or empty. Add it in Settings > Secrets and variables > Actions > New repository secret."
+            exit 1
+          fi
+
       - name: The PR Agent
         uses: The-PR-Agent/pr-agent@v0.41.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          OPENROUTER__API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER__KEY: ${{ secrets.OPENROUTER_SECRET }}
           OPENROUTER__API_BASE: https://openrouter.ai/api/v1
           CONFIG__MODEL: openrouter/free
           CONFIG__FALLBACK_MODELS: openrouter/free
