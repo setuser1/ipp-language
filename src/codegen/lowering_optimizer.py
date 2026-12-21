@@ -11,8 +11,9 @@ from typing import Dict, List
 
 from llvmlite import ir
 
-import higher
 import parser
+import type_system
+import type_lowering
 
 
 def _split_literal_suffix(value, non_decimal):
@@ -107,7 +108,7 @@ class LoweringOptimizerMixin:
         if isinstance(node, parser.Cast):
             value = self._lower_expression(node.operand, context)
             try:
-                target_type = higher.front._llvm_type(node.cast_type)
+                target_type = type_system.llvm_type(node.cast_type)
             except ValueError as exc:
                 raise MidLevelLoweringError(
                     f"unsupported cast type '{node.cast_type}'"
@@ -131,7 +132,8 @@ class LoweringOptimizerMixin:
         if isinstance(value, bool):
             return ir.Constant(ir.IntType(1), int(value))
         if isinstance(value, int):
-            return ir.Constant(ir.IntType(32), value)
+            bit_width = 64 if value > 0x7FFFFFFF or value < -0x80000000 else 32
+            return ir.Constant(ir.IntType(bit_width), value)
         if not isinstance(value, str):
             raise MidLevelLoweringError(
                 f"unsupported literal value {value!r}"
@@ -445,30 +447,10 @@ class LoweringOptimizerMixin:
 
     @staticmethod
     def _common_value_type(left_type, right_type):
-        if left_type == right_type:
-            return left_type
-        if isinstance(left_type, ir.IntType) and isinstance(right_type, ir.IntType):
-            return ir.IntType(max(left_type.width, right_type.width))
-        numeric_types = (ir.IntType, ir.FloatType, ir.DoubleType)
-        float_types = (ir.FloatType, ir.DoubleType)
-        if (
-            isinstance(left_type, numeric_types)
-            and isinstance(right_type, numeric_types)
-            and (
-                isinstance(left_type, float_types)
-                or isinstance(right_type, float_types)
-            )
-        ):
-            return (
-                ir.DoubleType()
-                if isinstance(left_type, ir.DoubleType)
-                or isinstance(right_type, ir.DoubleType)
-                else ir.FloatType()
-            )
-        raise MidLevelLoweringError(
-            f"incompatible conditional expression types '{left_type}' "
-            f"and '{right_type}'"
-        )
+        try:
+            return type_lowering.common_value_type(left_type, right_type)
+        except ValueError as exc:
+            raise MidLevelLoweringError(str(exc)) from exc
 
     def _lower_logical_binary(self, node, context):
         builder = context.builder
@@ -516,7 +498,7 @@ class LoweringOptimizerMixin:
         declaration = self._function_declaration(function.name)
         parameter_types = (
             [
-                higher.front._normalize_parameter(parameter)[0]
+                type_system.normalize_parameter(parameter)[0]
                 for parameter in declaration["params"]
             ]
             if declaration is not None
@@ -565,15 +547,7 @@ class LoweringOptimizerMixin:
 
     @staticmethod
     def _pointee_type(type_name):
-        normalized = " ".join(type_name.split())
-        if normalized == "string":
-            return ir.IntType(8)
-        if normalized.endswith("*"):
-            try:
-                return higher.front._llvm_type(normalized[:-1].strip())
-            except ValueError:
-                return None
-        return None
+        return type_lowering.pointee_type(type_name)
 
     def _pointer_target_type(self, expression, context):
         if isinstance(expression, parser.Var):
@@ -603,66 +577,25 @@ class LoweringOptimizerMixin:
         return None
 
     def _coerce_pair(self, left, right, left_unsigned, right_unsigned, builder):
-        if left.type == right.type:
-            return left, right
-        if isinstance(left.type, (ir.IntType, ir.FloatType, ir.DoubleType)) and isinstance(
-            right.type, (ir.IntType, ir.FloatType, ir.DoubleType)
-        ):
-            if isinstance(left.type, (ir.FloatType, ir.DoubleType)) or isinstance(
-                right.type, (ir.FloatType, ir.DoubleType)
-            ):
-                target_type = (
-                    ir.DoubleType()
-                    if isinstance(left.type, ir.DoubleType)
-                    or isinstance(right.type, ir.DoubleType)
-                    else ir.FloatType()
-                )
-            else:
-                target_type = ir.IntType(max(left.type.width, right.type.width))
-            return (
-                self._cast_value(left, target_type, left_unsigned, builder),
-                self._cast_value(right, target_type, right_unsigned, builder),
-            )
-        raise MidLevelLoweringError(
-            f"incompatible expression types '{left.type}' and '{right.type}'"
-        )
+        try:
+            return type_lowering.coerce_pair(left, right, left_unsigned, right_unsigned, builder)
+        except ValueError as exc:
+            raise MidLevelLoweringError(str(exc)) from exc
 
     @staticmethod
     def _cast_value(value, target_type, unsigned, builder, target_unsigned=None):
-        if target_unsigned is None:
-            target_unsigned = unsigned
-        if value.type == target_type:
-            return value
-        if isinstance(value.type, ir.IntType) and isinstance(target_type, ir.IntType):
-            if value.type.width < target_type.width:
-                operation = "zext" if value.type.width == 1 or unsigned else "sext"
-                return getattr(builder, operation)(value, target_type, name=operation)
-            if value.type.width > target_type.width:
-                return builder.trunc(value, target_type, name="trunc")
-        conversions = (
-            (ir.IntType, (ir.FloatType, ir.DoubleType), "uitofp" if unsigned else "sitofp"),
-            ((ir.FloatType, ir.DoubleType), ir.IntType, "fptoui" if target_unsigned else "fptosi"),
-            (ir.FloatType, ir.DoubleType, "fpext"),
-            (ir.DoubleType, ir.FloatType, "fptrunc"),
-            (ir.PointerType, ir.PointerType, "bitcast"),
-            (ir.PointerType, ir.IntType, "ptrtoint"),
-            (ir.IntType, ir.PointerType, "inttoptr"),
-        )
-        for source_types, target_types, operation in conversions:
-            if isinstance(value.type, source_types) and isinstance(target_type, target_types):
-                return getattr(builder, operation)(value, target_type, name=operation)
-        raise MidLevelLoweringError(
-            f"cannot cast '{value.type}' to '{target_type}'"
-        )
+        try:
+            return type_lowering.cast_value(value, target_type, unsigned, builder, target_unsigned)
+        except ValueError as exc:
+            raise MidLevelLoweringError(str(exc)) from exc
 
     @staticmethod
     def _is_numeric_type(value_type):
-        return isinstance(value_type, (ir.IntType, ir.FloatType, ir.DoubleType))
+        return type_lowering.is_numeric_type(value_type)
 
     @staticmethod
     def _is_unsigned_type(type_name):
-        normalized = " ".join(type_name.split())
-        return normalized.startswith("unsigned")
+        return type_lowering.is_unsigned_type(type_name)
 
     def _expression_is_unsigned(self, node, context):
         if isinstance(node, parser.Literal) and isinstance(node.value, str):

@@ -18,7 +18,7 @@ jobs:
       - name: Summarize with OpenRouter
         id: summarize
         env:
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_SECRET }}
           MODEL: openrouter/free
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_BODY: ${{ github.event.issue.body }}
@@ -62,7 +62,7 @@ jobs:
           SUMMARY: ${{ steps.summarize.outputs.summary }}
         run: |
           if [ -z "$SUMMARY" ] || [[ "$SUMMARY" == *"failed"* ]]; then
-            BODY="⚠️ AI summary could not be generated (check OpenRouter API key/model/quota)."
+            BODY="⚠️ AI summary could not be generated (check repo secret OPENROUTER_SECRET, model or quota)."
           else
             BODY="# ${SUMMARY}
 

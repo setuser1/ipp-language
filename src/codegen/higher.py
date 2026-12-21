@@ -10,6 +10,7 @@ future-proof way without hard-coding every node type here.
 
 import error_msgs
 import parser
+import type_system
 
 from llvmlite import ir
 
@@ -146,16 +147,16 @@ class front:
 
         if isinstance(node, parser.Function):
             normalized_params = [
-                self._normalize_parameter(parameter)
+                type_system.normalize_parameter(parameter)
                 for parameter in node.params
             ]
             parameter_types = [
-                self._llvm_type(parameter_type)
+                type_system.llvm_type(parameter_type)
                 for parameter_type, _ in normalized_params
             ]
             self.ir_module.add_function(
                 node.name,
-                self._llvm_type(node.ret_type),
+                type_system.llvm_type(node.ret_type),
                 parameter_types,
                 [parameter_name for _, parameter_name in normalized_params],
             )
@@ -194,41 +195,6 @@ class front:
             return {"kind": "compound", "stmt_count": len(node.stmts)}
 
         return {"kind": node.__class__.__name__.lower()}
-
-    @staticmethod
-    def _normalize_parameter(parameter):
-        """Normalize parser parameter tuples with optional array-size data."""
-        if not isinstance(parameter, (tuple, list)) or len(parameter) not in (2, 3):
-            raise ValueError(f"invalid parser parameter: {parameter!r}")
-        parameter_type, parameter_name = parameter[0], parameter[1]
-        if not isinstance(parameter_type, str) or not isinstance(parameter_name, str):
-            raise ValueError(f"invalid parser parameter: {parameter!r}")
-        return parameter_type, parameter_name
-
-    @staticmethod
-    def _llvm_type(type_name):
-        """Map the currently supported C scalar types to LLVM types."""
-        type_name = " ".join(type_name.split())
-        if type_name.endswith("*"):
-            return ir.PointerType()
-
-        llvm_types = {
-            "void": ir.VoidType(),
-            "char": ir.IntType(8),
-            "short": ir.IntType(16),
-            "int": ir.IntType(32),
-            "unsigned": ir.IntType(32),
-            "unsigned int": ir.IntType(32),
-            "long": ir.IntType(64),
-            "unsigned long": ir.IntType(64),
-            "float": ir.FloatType(),
-            "double": ir.DoubleType(),
-            "string": ir.PointerType(),
-        }
-        try:
-            return llvm_types[type_name]
-        except KeyError as exc:
-            raise ValueError(f"unsupported LLVM type: {type_name}") from exc
 
     def lower_to_ir(self):
         """Begin lowering the parsed AST into an IR-style payload while retaining metadata."""
