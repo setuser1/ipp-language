@@ -30,6 +30,7 @@ jobs:
           CONFIG__MODEL: openrouter/free
           CONFIG__FALLBACK_MODELS: openrouter/free
           CONFIG__CUSTOM_MODEL_MAX_TOKENS: 128000
+          # Labels are owned by .github/workflows/label.yml, not PR Agent.
           PR_REVIEWER__ENABLE_REVIEW_LABELS_SECURITY: "false"
           PR_REVIEWER__ENABLE_REVIEW_LABELS_EFFORT: "false"
           GITHUB_ACTION_CONFIG__HANDLE_PUSH_TRIGGER: "true"
