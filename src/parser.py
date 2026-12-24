@@ -1376,11 +1376,10 @@ class Parser:
         syntax_name = (syntax or "").lower()
         block_name = name or "<asm>"
 
-        if "macho" in syntax_name:
+        if syntax_name and syntax_name != "x86_64_linux":
             raise SyntaxError(
-                f"asm block '{block_name}' uses unsupported syntax {syntax}; use "
-                "'syntax x86_64_linux' (or 'syntax arm64_linux') with "
-                "'section .text' instead"
+                f"asm block '{block_name}' uses unsupported syntax {syntax}; "
+                "use 'syntax x86_64_linux' with 'section .text' instead"
             )
 
         normalized_lines = [line.strip().lower() for line in lines]

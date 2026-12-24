@@ -43,18 +43,16 @@ def parse_args():
         "-T",
         "--target",
         metavar="ARCH",
-        choices=["x86_64", "arm64"],
-        help="Target architecture for asm blocks: x86_64 or arm64 (default: auto-detect)",
+        choices=["x86_64"],
+        help="Target architecture: x86_64",
     )
 
     parser.add_argument(
         "-F",
         "--format",
         metavar="FORMAT",
-        choices=["macho", "elf"],
-        help="Object file format: macho (ARM64 macOS), elf (Linux). "
-        "Overrides auto-detection. Note: NASM does not support ARM64 Mach-O; "
-        "use auto-detection on Apple Silicon.",
+        choices=["elf"],
+        help="Object file format: elf",
     )
 
     parser.add_argument(
@@ -152,30 +150,19 @@ def preprocess_source(source, target_arch=None):
 
     Args:
         source: Source code string
-        target_arch: Target architecture (x86_64, arm64) or None for auto-detect
+        target_arch: Retained for API compatibility; Linux x86_64 is always selected.
     
     Returns:
         Preprocessed source code string
     """
-    import platform
     import re
     # Replace C23 nullptr with 0 for C11 compatibility
     source = re.sub(r"\bnullptr\b", "0", source)
-    
-    # Define architecture macros
-    if target_arch is None:
-        arch = platform.machine()
-    else:
-        arch = target_arch
-    arch = arch.lower()
-    
+
     defined_macros = {}
-    
+
     # Add architecture defines
-    if arch in ("arm64", "aarch64"):
-        defined_macros["__ARM64__"] = "1"
-    elif arch in ("x86_64", "amd64"):
-        defined_macros["__x86_64__"] = "1"
+    defined_macros["__x86_64__"] = "1"
     
     lines = source.split('\n')
     output_lines = []

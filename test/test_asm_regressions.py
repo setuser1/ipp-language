@@ -34,9 +34,9 @@ class AsmSyntaxValidationTests(unittest.TestCase):
             parse_source(source)
         message = str(context.exception)
         self.assertIn("unsupported syntax arm64_macho", message)
-        self.assertIn("syntax arm64_linux", message)
+        self.assertIn("syntax x86_64_linux", message)
 
-    def test_arm64_linux_syntax_is_accepted(self):
+    def test_arm64_linux_syntax_is_rejected(self):
         source = """asm int f() {
     syntax arm64_linux
     section .text
@@ -44,7 +44,10 @@ class AsmSyntaxValidationTests(unittest.TestCase):
     return
 }
 """
-        parse_source(source)
+        with self.assertRaises(SyntaxError) as context:
+            parse_source(source)
+        message = str(context.exception)
+        self.assertIn("unsupported syntax arm64_linux", message)
 
 
 if __name__ == "__main__":
