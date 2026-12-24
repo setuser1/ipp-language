@@ -1282,7 +1282,7 @@ class Parser:
                     self.advance()
                 continue
 
-            # Check for syntax declaration: syntax x86_64_linux or syntax arm64_linux
+            # Check for syntax declaration: syntax x86_64_linux
             if self.peek()[0] == "IDENTIFIER" and self.peek()[1] == "syntax":
                 self.advance()  # consume 'syntax'
                 if self.peek()[0] == "IDENTIFIER":
@@ -1376,10 +1376,14 @@ class Parser:
         syntax_name = (syntax or "").lower()
         block_name = name or "<asm>"
 
-        if syntax_name and syntax_name != "x86_64_linux":
+        if syntax_name and (
+            "arm64" in syntax_name
+            or "macho" in syntax_name
+            or "x86_64" not in syntax_name
+        ):
             raise SyntaxError(
-                f"asm block '{block_name}' uses unsupported syntax {syntax}; "
-                "use 'syntax x86_64_linux' with 'section .text' instead"
+                f"asm block '{block_name}' uses unsupported syntax {syntax}; use "
+                "'syntax x86_64_linux' with 'section .text' instead"
             )
 
         normalized_lines = [line.strip().lower() for line in lines]

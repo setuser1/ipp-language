@@ -72,7 +72,7 @@ build: install
 	pyinstaller --onefile --name $(PYINSTALLER_NAME) --add-data "src:src" src/main.py
 
 # ---------------------------------------------------------------
-# build-x86_64-elf: cross-build Linux x86_64 ELF compiler from ARM64
+# build-x86_64-elf: cross-build Linux x86_64 ELF compiler from another host
 # ---------------------------------------------------------------
 build-x86_64-elf:
 	docker run --rm --platform $(X86_64_ELF_PLATFORM) \

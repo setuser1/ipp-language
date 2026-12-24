@@ -44,7 +44,7 @@ def parse_args():
         "--target",
         metavar="ARCH",
         choices=["x86_64"],
-        help="Target architecture: x86_64",
+        help="Target architecture for asm blocks (supported: x86_64)",
     )
 
     parser.add_argument(
@@ -52,7 +52,7 @@ def parse_args():
         "--format",
         metavar="FORMAT",
         choices=["elf"],
-        help="Object file format: elf",
+        help="Object file format (supported: elf for Linux x86_64).",
     )
 
     parser.add_argument(
@@ -150,8 +150,8 @@ def preprocess_source(source, target_arch=None):
 
     Args:
         source: Source code string
-        target_arch: Retained for API compatibility; Linux x86_64 is always selected.
-    
+        target_arch: Target architecture (kept for API compatibility; only x86_64 is supported)
+
     Returns:
         Preprocessed source code string
     """
@@ -161,7 +161,7 @@ def preprocess_source(source, target_arch=None):
 
     defined_macros = {}
 
-    # Add architecture defines
+    # The compiler targets Linux x86_64 only.
     defined_macros["__x86_64__"] = "1"
     
     lines = source.split('\n')
@@ -525,12 +525,8 @@ def main():
             # ASM mode
             # -----------------------------
             if args.asm:
-                target_arch = getattr(args, "target", None)
                 for asm_block in asm_blocks:
-                    block_is_arm64 = "arm64" in (asm_block.syntax or "").lower()
-                    if target_arch and block_is_arm64 != (target_arch == "arm64"):
-                        continue
-                    nasmgen.print_asm_block(asm_block, block_is_arm64)
+                    nasmgen.print_asm_block(asm_block)
                 continue
 
             # -----------------------------

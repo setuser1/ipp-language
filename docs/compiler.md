@@ -89,6 +89,8 @@ python3 src/main.py [options] <file>
 | `-p` / `--print`  | Print structure graph instead of compiling    |
 | `-o PATH`         | Write compiled output to PATH                 |
 | `-a` / `--asm`    | Show generated assembly (WIP)                 |
+| `-T ARCH` / `--target ARCH` | Target architecture for asm blocks (supported: `x86_64`) |
+| `-F FORMAT` / `--format FORMAT` | Object file format (supported: `elf`, Linux x86_64) |
 | `-c` / `--compile` | Compile with gcc to executable               |
 | `-C` / `--cflags` | Pass extra flags to gcc                       |
 | `-i` / `--install` | Install file to PLIBS folder                 |

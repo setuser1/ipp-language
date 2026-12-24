@@ -26,11 +26,10 @@ The i++ compiler and standard library support multiple architectures:
 
 ### Standard Library (iodine) Architecture Support
 
-- **printd.ih** — Type-aware printing with conditional compilation for both x86_64 Linux
-- **string.ih** — String operations (strcmp, strcpy, strcat, etc.) optimized for each architecture
-- **streamer.ih** — File I/O and syscall wrappers supporting both architectures
-- **Syscalls** — All syscalls use platform-specific conventions:
-  - x86_64: Linux syscall ABI (`mov rax, N; syscall`)
+- **printd.ih** — Type-aware printing for Linux x86_64
+- **string.ih** — String operations (strcmp, strcpy, strcat, etc.) with an x86_64 implementation
+- **streamer.ih** — File I/O and syscall wrappers for Linux x86_64
+- **Syscalls** — All syscalls use the Linux x86_64 ABI (`mov rax, N; syscall`)
 
 ---
 
@@ -46,9 +45,9 @@ cd ipp-language/
 make full-install
 ```
 
-### Using Apple's `container` CLI on macOS (ARM64)
+### Using Apple's `container` CLI on macOS (host tooling for Linux x86_64)
 
-For macOS users with Apple Silicon, you can use Apple's native `container` CLI instead of Docker to build and run the i++ compiler. The `container` tool is optimized for Apple Silicon and provides native virtualization.
+Apple Silicon macOS can host the Linux x86_64 container workflow. These targets build and run the compiler inside a `linux/amd64` container; macOS is not a supported compilation target. The `container` tool is optimized for Apple Silicon and provides native virtualization.
 
 #### Installation
 
