@@ -21,7 +21,7 @@ install:
 # run: compile the canonical example file and print the object graph
 # ---------------------------------------------------------------
 run: install
-	python3 src/main.py -t "$(BASELINE)"
+	python3 src/main.py "$(BASELINE)"
 
 # ---------------------------------------------------------------
 # lint: catch syntax errors and undefined names across all source and test files

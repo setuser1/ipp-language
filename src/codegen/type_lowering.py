@@ -36,11 +36,34 @@ def coerce_pair(left, right, left_unsigned, right_unsigned, builder):
         return left, right
     if not (is_numeric_type(left.type) and is_numeric_type(right.type)):
         raise ValueError(f"incompatible expression types '{left.type}' and '{right.type}'")
+    if isinstance(left.type, ir.IntType) and isinstance(right.type, ir.IntType):
+        target_unsigned = usual_arithmetic_unsigned(
+            left.type,
+            right.type,
+            left_unsigned,
+            right_unsigned,
+        )
+        target_type = ir.IntType(max(left.type.width, right.type.width))
+        return (
+            cast_value(left, target_type, left_unsigned, builder, target_unsigned),
+            cast_value(right, target_type, right_unsigned, builder, target_unsigned),
+        )
     target_type = _common_numeric_type(left.type, right.type)
     return (
         cast_value(left, target_type, left_unsigned, builder),
         cast_value(right, target_type, right_unsigned, builder),
     )
+
+
+def usual_arithmetic_unsigned(left_type, right_type, left_unsigned, right_unsigned):
+    if isinstance(left_type, ir.IntType) and isinstance(right_type, ir.IntType):
+        if left_type.width == right_type.width:
+            return left_unsigned or right_unsigned
+        if left_unsigned and not right_unsigned:
+            return left_type.width >= right_type.width
+        if right_unsigned and not left_unsigned:
+            return right_type.width >= left_type.width
+    return False
 
 
 def _common_numeric_type(left_type, right_type):

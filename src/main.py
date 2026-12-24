@@ -167,6 +167,7 @@ def preprocess_source(source, target_arch=None):
         arch = platform.machine()
     else:
         arch = target_arch
+    arch = arch.lower()
     
     defined_macros = {}
     

@@ -623,6 +623,59 @@ class IRModuleTests(unittest.TestCase):
         self._verify_expression_module(ir_module, context)
         self.assertIn("icmp ult", str(ir_module.module))
 
+    def test_midlevel_lowers_exponent_float_literal(self):
+        ir_module, context, lowerer = self._expression_context()
+
+        value = lowerer.lower_expression(
+            parser.Literal("1e10"),
+            context,
+        )
+
+        self.assertEqual(value.type, ir.DoubleType())
+        self._verify_expression_module(ir_module, context)
+
+    def test_midlevel_right_shift_uses_left_signedness(self):
+        ir_module, context, lowerer = self._expression_context()
+        signed_slot = context.builder.alloca(ir.IntType(32), name="signed.addr")
+        unsigned_slot = context.builder.alloca(ir.IntType(32), name="unsigned.addr")
+        context.locals["signed"] = signed_slot
+        context.locals["unsigned"] = unsigned_slot
+        context.unsigned_locals["unsigned"] = True
+
+        value = lowerer.lower_expression(
+            parser.Binary(
+                ">>",
+                parser.Var("signed"),
+                parser.Var("unsigned"),
+            ),
+            context,
+        )
+
+        self.assertEqual(value.type, ir.IntType(32))
+        self._verify_expression_module(ir_module, context)
+        self.assertIn("ashr i32", str(ir_module.module))
+
+    def test_midlevel_mixed_unsigned_and_wider_signed_comparison_is_signed(self):
+        ir_module, context, lowerer = self._expression_context()
+        unsigned_slot = context.builder.alloca(ir.IntType(32), name="unsigned.addr")
+        context.locals["unsigned"] = unsigned_slot
+        context.unsigned_locals["unsigned"] = True
+
+        value = lowerer.lower_expression(
+            parser.Binary(
+                "<",
+                parser.Var("unsigned"),
+                parser.Cast("long", parser.Literal("-1")),
+            ),
+            context,
+        )
+
+        self.assertEqual(value.type, ir.IntType(1))
+        self._verify_expression_module(ir_module, context)
+        llvm_ir = str(ir_module.module)
+        self.assertIn("sext i32", llvm_ir)
+        self.assertIn("icmp slt i64", llvm_ir)
+
     def test_midlevel_lowers_address_and_dereference_of_local(self):
         ir_module, context, lowerer = self._expression_context()
         context.locals["number"] = context.builder.alloca(

@@ -175,7 +175,7 @@ class LoweringOptimizerMixin:
 
         integer_literal = value.lower().startswith(("0x", "0b", "0o"))
         number, suffix = _split_literal_suffix(value, integer_literal)
-        if "." in number:
+        if "." in number or (not integer_literal and "e" in number.lower()):
             if "l" in suffix:
                 raise UnsupportedMidLevelLoweringError(
                     "long double literal lowering is not implemented"
@@ -341,7 +341,15 @@ class LoweringOptimizerMixin:
         right = self._lower_expression(node.right, context)
         left_unsigned = self._expression_is_unsigned(node.left, context)
         right_unsigned = self._expression_is_unsigned(node.right, context)
-        unsigned = left_unsigned or right_unsigned
+        if node.op in ("<<", ">>"):
+            unsigned = left_unsigned
+        else:
+            unsigned = type_lowering.usual_arithmetic_unsigned(
+                left.type,
+                right.type,
+                left_unsigned,
+                right_unsigned,
+            )
         left, right = self._coerce_pair(
             left, right, left_unsigned, right_unsigned, context.builder
         )
@@ -657,10 +665,49 @@ class LoweringOptimizerMixin:
                 "||",
             ):
                 return False
-            return self._expression_is_unsigned(node.left, context) or (
-                self._expression_is_unsigned(node.right, context)
+            left_unsigned = self._expression_is_unsigned(node.left, context)
+            right_unsigned = self._expression_is_unsigned(node.right, context)
+            if node.op in ("<<", ">>"):
+                return left_unsigned
+            left_type = self._expression_llvm_type(node.left, context)
+            right_type = self._expression_llvm_type(node.right, context)
+            return type_lowering.usual_arithmetic_unsigned(
+                left_type,
+                right_type,
+                left_unsigned,
+                right_unsigned,
             )
         return False
+
+    def _expression_llvm_type(self, node, context):
+        if isinstance(node, parser.Literal) and isinstance(node.value, str):
+            try:
+                _, integer_value, suffix, non_decimal = (
+                    self._parse_integer_literal(node.value)
+                )
+            except ValueError:
+                return ir.DoubleType()
+            needs_64_bits = "l" in suffix or integer_value > 0xFFFFFFFF
+            if integer_value > 0x7FFFFFFF and "u" not in suffix and not non_decimal:
+                needs_64_bits = True
+            return ir.IntType(64 if needs_64_bits else 32)
+        if isinstance(node, parser.Var):
+            slot = context.locals.get(node.name)
+            if slot is not None:
+                return slot.allocated_type
+            return ir.IntType(32)
+        if isinstance(node, parser.Cast):
+            try:
+                return type_system.llvm_type(node.cast_type)
+            except ValueError:
+                return ir.IntType(32)
+        if isinstance(node, parser.Unary):
+            return self._expression_llvm_type(node.operand, context)
+        if isinstance(node, parser.Binary):
+            left_type = self._expression_llvm_type(node.left, context)
+            right_type = self._expression_llvm_type(node.right, context)
+            return type_lowering.common_value_type(left_type, right_type)
+        return ir.IntType(32)
 
     @staticmethod
     def _to_bool(value, builder):
