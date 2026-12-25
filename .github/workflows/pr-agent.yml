@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: read
+  issues: read
   pull-requests: write
 
 jobs:
@@ -21,6 +22,41 @@ jobs:
             exit 1
           fi
 
+      - name: Load existing repository labels
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import json
+          import os
+          import subprocess
+
+          raw = subprocess.check_output(
+              [
+                  "gh", "label", "list",
+                  "--repo", os.environ["GITHUB_REPOSITORY"],
+                  "--limit", "1000",
+                  "--json", "name,description",
+              ],
+              text=True,
+          )
+          # Labels managed by .github/workflows/label.yml are left to that workflow.
+          labeler_managed = {"bug", "documentation", "Feature-Suggestion", "patch"}
+          labels = {}
+          for item in json.loads(raw):
+              name = item["name"]
+              if name in labeler_managed:
+                  continue
+              description = (item.get("description") or "").strip().replace("\n", " ")
+              if description:
+                  description = f'Use when the PR matches the repository label "{name}": {description}'
+              else:
+                  description = f'Use when the PR matches the repository label "{name}".'
+              labels[name] = {"description": description}
+          print("CONFIG__ENABLE_CUSTOM_LABELS=true")
+          print("CUSTOM_LABELS=@json " + json.dumps(labels))
+          PY
+
       - name: The PR Agent
         uses: The-PR-Agent/pr-agent@v0.41.1
         env:
@@ -32,9 +68,8 @@ jobs:
           # Both are needed: max_model_tokens caps custom_model_max_tokens.
           CONFIG__CUSTOM_MODEL_MAX_TOKENS: 400000
           CONFIG__MAX_MODEL_TOKENS: 400000
-          # Labels are disabled so PR Agent cannot create new labels.
-          CONFIG__ENABLE_CUSTOM_LABELS: "false"
+          # Built-in review labels stay off because they would create new labels.
           PR_REVIEWER__ENABLE_REVIEW_LABELS_SECURITY: "false"
           PR_REVIEWER__ENABLE_REVIEW_LABELS_EFFORT: "false"
           GITHUB_ACTION_CONFIG__HANDLE_PUSH_TRIGGER: "true"
-          GITHUB_ACTION_CONFIG__PUSH_COMMANDS: "/review"
+          GITHUB_ACTION_CONFIG__PUSH_COMMANDS: '["/review", "/generate_labels"]'
