@@ -3,64 +3,17 @@
 import os
 import re
 import subprocess
-from typing import List, Optional, Tuple
+from typing import List
 
-X86_INT_REGS = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"]
-X86_FLOAT_REGS = ["xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7"]
-
-
-def _normalize_directive_to_nasm(directive: str) -> str:
-    """Convert GAS-style directives to NASM syntax.
-
-    Converts:
-        .section .text -> section .text
-        .section .data -> section .data
-        Other directives are returned as-is
-    """
-    directive = directive.strip()
-    if directive.startswith(".section "):
-        return directive[1:]  # Remove leading dot
-    return directive
-
-
-def emit_syscall(syscall_num: int, args: Optional[List[str]] = None) -> List[str]:
-    """Emit a Linux x86_64 syscall instruction sequence."""
-    if args is None:
-        args = []
-
-    syscall_abi = {
-        0: "read",
-        1: "write",
-        2: "open",
-        3: "close",
-        60: "exit",
-    }
-    name = syscall_abi.get(syscall_num, f"syscall_{syscall_num}")
-    lines = [f"; {name} (syscall {syscall_num})"]
-    regs = ["rdi", "rsi", "rdx", "r10", "r8", "r9"]
-    for i, arg in enumerate(args[:6]):
-        lines.append(f"    mov {regs[i]}, {arg}")
-    lines.append(f"    mov rax, {syscall_num}")
-    lines.append("    syscall")
-    return lines
-
-
-def _escape_string(value: str) -> str:
-    """Escape a string for assembly."""
-    return (
-        value.replace("\\", "\\\\")
-        .replace("\n", "\\n")
-        .replace("\t", "\\t")
-        .replace('"', '\\"')
-    )
-
-
-def _expand_write_call(instr: str) -> List[str]:
-    """Replace _write calls with pure syscalls."""
-    stripped = instr.strip()
-    if "bl" in stripped.lower() and "_write" in stripped:
-        return ["mov rax, 1", "syscall"]
-    return [instr]
+from assembler import (
+    X86_FLOAT_REGS,
+    X86_INT_REGS,
+    _emit_return_expr,
+    _expand_write_call as _assembler_expand_write_call,
+    _normalize_directive_to_nasm,
+    _process_instructions,
+    get_asm_config,
+)
 
 
 def _expand_len_instruction(instr: str, label_suffix: str = "") -> List[str]:
@@ -91,96 +44,19 @@ def _expand_len_instruction(instr: str, label_suffix: str = "") -> List[str]:
     ]
 
 
-def _split_binary_expr(expr: str) -> Optional[Tuple[str, str, str]]:
-    parts = expr.split()
-    if len(parts) == 3 and parts[1] in ("+", "-", "*", "/", "%"):
-        return parts[0], parts[1], parts[2]
-    return None
+def _expand_write_call(instr: str) -> List[str]:
+    """Replace _write calls with pure syscalls."""
+    return _assembler_expand_write_call(instr)
 
 
-def _emit_integer_expr_x86(f, expr: str, dst: str):
-    binary = _split_binary_expr(expr)
-    if not binary:
-        f.write(f"    mov {dst}, {expr}\n")
-        return
-    left, op, right = binary
-    f.write(f"    mov {dst}, {left}\n")
-    if op == "+":
-        f.write(f"    add {dst}, {right}\n")
-    elif op == "-":
-        f.write(f"    sub {dst}, {right}\n")
-    elif op == "*":
-        f.write(f"    imul {dst}, {right}\n")
-    elif op in ("/", "%"):
-        f.write("    cqo\n")
-        f.write(f"    mov r10, {right}\n")
-        f.write("    idiv r10\n")
-        if op == "%":
-            f.write(f"    mov {dst}, rdx\n")
-
-
-def _emit_return_expr(f, return_expr, ret_type):
-    """Emit instructions that place a simple return expression in the ABI register."""
-    if return_expr is None or return_expr == "":
-        return
-    if ret_type in ("float", "double"):
-        f.write(f"    movq xmm0, {return_expr}\n")
-        return
-    _emit_integer_expr_x86(f, return_expr, "rax")
-
-
-def _build_param_map(params: List[Tuple[str, str]]) -> dict:
-    """Build parameter to stack slot mapping for x86_64.
-
-    Params map to [rbp-8], [rbp-16], ... (stack slots saved from ABI regs).
-    """
+def _build_param_map(params: List[tuple]) -> dict:
+    """Map parameters to x86_64 stack slots saved from ABI registers."""
     param_map = {}
     offset = 8
-
-    for param_type, param_name in params:
+    for _, param_name in params:
         param_map[param_name] = f"[rbp-{offset}]"
         offset += 8
-
     return param_map
-
-
-def _process_instructions(
-    instructions: List[str],
-    param_map: dict,
-):
-    """Process instructions, replacing parameter names with registers."""
-    updated = []
-    for instr in instructions:
-        if instr.strip().endswith(":"):
-            updated.append(instr)
-            continue
-        mnemonic_match = re.match(r"^(\s*[A-Za-z_.][A-Za-z0-9_.]*\b)(.*)$", instr)
-        if mnemonic_match:
-            prefix = mnemonic_match.group(1)
-            result = mnemonic_match.group(2)
-        else:
-            prefix = ""
-            result = instr
-        for param_name, addr in param_map.items():
-            pattern = r"\b" + re.escape(param_name) + r"\b"
-            result = re.sub(pattern, addr, result)
-        updated.append(prefix + result)
-    return updated
-
-
-def get_asm_config(syntax: Optional[str]) -> Tuple[bool, str]:
-    """Return assembly configuration for Linux x86_64 ELF.
-
-    The first tuple item is kept for callers that still unpack an
-    architecture flag; it is always False (not ARM64).
-    """
-    if syntax:
-        syntax_lower = syntax.lower()
-        if "arm64" in syntax_lower or "macho" in syntax_lower or "x86_64" not in syntax_lower:
-            raise ValueError(
-                f"unsupported asm syntax '{syntax}'; only Linux x86_64 ELF syntax is supported"
-            )
-    return False, "elf64"
 
 
 def generate_nasm_file(asm_block, output_path: str, format_str: str = "elf64"):

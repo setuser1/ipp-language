@@ -1,13 +1,16 @@
 import argparse
+import os
 import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "codegen"))
 
 
 import lexer
 import parser as p
 import structure
-from codegen import assembler
-from codegen import codegen
-from codegen import nasmgen
+import assembler
+import codegen
+import nasmgen
 
 
 def parse_args():

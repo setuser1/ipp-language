@@ -1,6 +1,6 @@
 # i++ Compiler Version
 
-**Current version:** `0.020.10`
+**Current version:** `0.020.11`
 
 ## Version format
 
@@ -31,9 +31,9 @@ Build the middle component by concatenating the minor version and the two-digit 
 - Language features: `15`
 - Standard-library modules: `5`
 - Feature count: `15 + 5 = 20`; with the minor digit, the middle component is `020`
-- Immediate patches: `10`, written as `10`
+- Immediate patches: `11`, written as `11`
 
-**Calculated current version:** `0.020.10`
+**Calculated current version:** `0.020.11`
 
 ### Language features
 
@@ -83,7 +83,7 @@ The following features are not implemented and are not included in the feature c
 
 ## Immediate patches
 
-**Current `XX`: `10`**
+**Current `XX`: `11`**
 
 The patches in the current audit cycle are:
 
@@ -97,6 +97,7 @@ The patches in the current audit cycle are:
 8. English header warning
 9. ARM64 syscall revert (superseded by the Linux x86_64 ELF target cleanup)
 10. Linux x86_64 ELF target cleanup
+11. Direct compiler invocation import path fix
 
 The 39 commits preceding the OpenRouter update in PR #154 do not add to the patch count:
 
