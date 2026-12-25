@@ -1,7 +1,4 @@
-#include <stddef.h>
-
-space streams_impl_x86 {
-    asm int sys_read(int fd, string buf, int count) {
+    asm int streamer_sys_read(int fd, string buf, int count) {
         syntax x86_64_linux
         .section .text
         mov rdi, fd
@@ -12,7 +9,7 @@ space streams_impl_x86 {
         return
     }
 
-    asm int sys_write(int fd, string buf, int count) {
+    asm int streamer_sys_write(int fd, string buf, int count) {
         syntax x86_64_linux
         .section .text
         mov rdi, fd
@@ -23,7 +20,7 @@ space streams_impl_x86 {
         return
     }
 
-    asm int sys_open(string path, int flags, int mode) {
+    asm int streamer_sys_open(string path, int flags, int mode) {
         syntax x86_64_linux
         .section .text
         mov rdi, path
@@ -34,7 +31,7 @@ space streams_impl_x86 {
         return
     }
 
-    asm int sys_close(int fd) {
+    asm int streamer_sys_close(int fd) {
         syntax x86_64_linux
         .section .text
         mov rdi, fd
@@ -43,7 +40,7 @@ space streams_impl_x86 {
         return
     }
 
-    asm int sys_unlink(string path) {
+    asm int streamer_sys_unlink(string path) {
         syntax x86_64_linux
         .section .text
         mov rdi, path
@@ -51,29 +48,26 @@ space streams_impl_x86 {
         syscall
         return
     }
-}
-
-expose streams_impl_x86
 
 space streams {
     int sys_read(int fd, string buf, int count) {
-        return sys_read@streams_impl_x86(fd, buf, count);
+        return streamer_sys_read(fd, buf, count);
     }
 
     int sys_write(int fd, string buf, int count) {
-        return sys_write@streams_impl_x86(fd, buf, count);
+        return streamer_sys_write(fd, buf, count);
     }
 
     int sys_open(string path, int flags, int mode) {
-        return sys_open@streams_impl_x86(path, flags, mode);
+        return streamer_sys_open(path, flags, mode);
     }
 
     int sys_close(int fd) {
-        return sys_close@streams_impl_x86(fd);
+        return streamer_sys_close(fd);
     }
 
     int sys_unlink(string path) {
-        return sys_unlink@streams_impl_x86(path);
+        return streamer_sys_unlink(path);
     }
 
     string read_file(int fd) {
@@ -119,21 +113,21 @@ space streams {
 }
 
 string outstream(string buffer, string path) {
-    int fd = open_file@streams(path);
-    if (fd < 0 || !exists@streams(path)) { return NULL; }
-    string result = write_file@streams(buffer, fd);
-    close_file@streams(fd);
+    int fd = streamer_streams_open_file(path);
+    if (fd < 0 || !streamer_streams_exists(path)) { return NULL; }
+    string result = streamer_streams_write_file(buffer, fd);
+    streamer_streams_close_file(fd);
     return result;
 }
 
 string instream(string path) {
-    int fd = open_file@streams(path);
-    if (fd < 0 || !exists@streams(path)) {
+    int fd = streamer_streams_open_file(path);
+    if (fd < 0 || !streamer_streams_exists(path)) {
         return "stderr: failed to read file";
         exit(1);
     }
-    string result = read_file@streams(fd);
-    close_file@streams(fd);
+    string result = streamer_streams_read_file(fd);
+    streamer_streams_close_file(fd);
     return result;
 }
 
@@ -151,5 +145,5 @@ string steal(string path, string out_path) {
 }
 
 void remove(string path) {
-    remove_file@streams(path);
+    streamer_streams_remove_file(path);
 }

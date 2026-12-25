@@ -1,5 +1,4 @@
-space string_impl_x86 {
-    asm int __strcmp_asm(string a, string b) {
+    asm int string_strcmp_asm(string a, string b) {
         syntax x86_64_linux
         .section .text
         mov rcx, a
@@ -18,7 +17,7 @@ space string_impl_x86 {
         return
     }
 
-    asm string __strcpy_asm(string dest, string src) {
+    asm string string_strcpy_asm(string dest, string src) {
         syntax x86_64_linux
         .section .text
         mov rax, dest
@@ -34,7 +33,7 @@ space string_impl_x86 {
         return
     }
 
-    asm string __strcat_asm(string dest, string src) {
+    asm string string_strcat_asm(string dest, string src) {
         syntax x86_64_linux
         .section .text
         mov rax, dest
@@ -56,7 +55,7 @@ space string_impl_x86 {
         return
     }
 
-    asm string __strdup_asm(string s) {
+    asm string string_strdup_asm(string s) {
         syntax x86_64_linux
         .section .text
         mov r8, s
@@ -90,7 +89,7 @@ space string_impl_x86 {
         return
     }
 
-    asm int __strchr_asm(string s, char c) {
+    asm int string_strchr_asm(string s, char c) {
         syntax x86_64_linux
         .section .text
         mov rcx, s
@@ -114,7 +113,7 @@ space string_impl_x86 {
         return
     }
 
-    asm int __strstr_asm(string haystack, string needle) {
+    asm int string_strstr_asm(string haystack, string needle) {
         syntax x86_64_linux
         .section .text
         mov rcx, haystack
@@ -146,7 +145,7 @@ space string_impl_x86 {
         return
     }
 
-    asm int __strlen_asm(string s) {
+    asm int string_strlen_asm(string s) {
         syntax x86_64_linux
         .section .text
         mov rax, 0
@@ -163,7 +162,7 @@ space string_impl_x86 {
         return
     }
 
-    asm string __strncpy_asm(string dest, string src, int n) {
+    asm string string_strncpy_asm(string dest, string src, int n) {
         syntax x86_64_linux
         .section .text
         mov rax, dest
@@ -185,7 +184,7 @@ space string_impl_x86 {
         return
     }
 
-    asm string __strncat_asm(string dest, string src, int n) {
+    asm string string_strncat_asm(string dest, string src, int n) {
         syntax x86_64_linux
         .section .text
         mov rax, dest
@@ -213,7 +212,7 @@ space string_impl_x86 {
         return
     }
 
-    asm int __strncmp_asm(string a, string b, int n) {
+    asm int string_strncmp_asm(string a, string b, int n) {
         syntax x86_64_linux
         .section .text
         mov rcx, a
@@ -237,44 +236,43 @@ space string_impl_x86 {
         movsx eax, al
         return
     }
-}
 
 int strcmp(string a, string b) {
-    return __strcmp_asm@string_impl_x86(a, b);
+    return string_strcmp_asm(a, b);
 }
 
 string strcpy(string dest, string src) {
-    return __strcpy_asm@string_impl_x86(dest, src);
+    return string_strcpy_asm(dest, src);
 }
 
 string strcat(string dest, string src) {
-    return __strcat_asm@string_impl_x86(dest, src);
+    return string_strcat_asm(dest, src);
 }
 
 string strdup(string s) {
-    return __strdup_asm@string_impl_x86(s);
+    return string_strdup_asm(s);
 }
 
 int strchr(string s, char c) {
-    return __strchr_asm@string_impl_x86(s, c);
+    return string_strchr_asm(s, c);
 }
 
 int strstr(string haystack, string needle) {
-    return __strstr_asm@string_impl_x86(haystack, needle);
+    return string_strstr_asm(haystack, needle);
 }
 
 int strlen(string s) {
-    return __strlen_asm@string_impl_x86(s);
+    return string_strlen_asm(s);
 }
 
 string strncpy(string dest, string src, int n) {
-    return __strncpy_asm@string_impl_x86(dest, src, n);
+    return string_strncpy_asm(dest, src, n);
 }
 
 string strncat(string dest, string src, int n) {
-    return __strncat_asm@string_impl_x86(dest, src, n);
+    return string_strncat_asm(dest, src, n);
 }
 
 int strncmp(string a, string b, int n) {
-    return __strncmp_asm@string_impl_x86(a, b, n);
+    return string_strncmp_asm(a, b, n);
 }
