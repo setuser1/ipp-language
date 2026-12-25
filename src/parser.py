@@ -1282,7 +1282,7 @@ class Parser:
                     self.advance()
                 continue
 
-            # Check for syntax declaration: syntax x86_64_elf or syntax arm64_macho
+            # Check for syntax declaration: syntax x86_64_linux
             if self.peek()[0] == "IDENTIFIER" and self.peek()[1] == "syntax":
                 self.advance()  # consume 'syntax'
                 if self.peek()[0] == "IDENTIFIER":
@@ -1374,35 +1374,24 @@ class Parser:
     ):
         """Require an explicit text section directive that matches the asm syntax."""
         syntax_name = (syntax or "").lower()
-        normalized_lines = [line.strip().lower() for line in lines]
-        compact_lines = [line.replace(" ", "") for line in normalized_lines]
-        has_arm64_macho_text = any(
-            line == ".section__text,__text" for line in compact_lines
-        )
-        has_generic_text = any(
-            line in ("section .text", ".section .text") for line in normalized_lines
-        )
+        block_name = name or "<asm>"
 
-        if "arm64" in syntax_name and "macho" in syntax_name:
-            if has_arm64_macho_text:
-                return
-            block_name = name or "<asm>"
+        if syntax_name and (
+            "arm64" in syntax_name
+            or "macho" in syntax_name
+            or "x86_64" not in syntax_name
+        ):
             raise SyntaxError(
-                f"asm block '{block_name}' uses syntax {syntax}, so it must declare "
-                ".section __TEXT,__text"
+                f"asm block '{block_name}' uses unsupported syntax {syntax}; use "
+                "'syntax x86_64_linux' with 'section .text' instead"
             )
 
-        if has_generic_text:
+        normalized_lines = [line.strip().lower() for line in lines]
+        if any(line in ("section .text", ".section .text") for line in normalized_lines):
             return
 
-        block_name = name or "<asm>"
-        expected = (
-            ".section __TEXT,__text"
-            if "arm64" in syntax_name and "macho" in syntax_name
-            else "section .text"
-        )
         raise SyntaxError(
-            f"asm block '{block_name}' must declare an explicit text section for its syntax: {expected}"
+            f"asm block '{block_name}' must declare an explicit text section: section .text"
         )
 
     def _read_asm_line(self) -> str:

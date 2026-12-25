@@ -1,6 +1,5 @@
 import logging
 import os
-import platform
 from typing import Optional
 
 from parser import (
@@ -39,12 +38,10 @@ from parser import (
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_INCLUDE_PATHS = {
-    "linux": [
-        "/usr/include",
-        "/usr/local/include",
-    ],
-}
+SYSTEM_INCLUDE_PATHS = [
+    "/usr/include",
+    "/usr/local/include",
+]
 
 C11_SIZEOF = {
     "char": 1,
@@ -61,9 +58,7 @@ C11_SIZEOF = {
 
 
 def get_system_include_paths():
-    system = platform.system().lower()
-    paths = list(SYSTEM_INCLUDE_PATHS.get(system, []))
-    return paths
+    return list(SYSTEM_INCLUDE_PATHS)
 
 
 class IncludeNode:
@@ -125,7 +120,7 @@ class IncludeNode:
             self._resolved_path = None
             if self.exists is not False:
                 logger.warning(
-                    "Header not found in system paths: %s (搜索了 %s)",
+                    "Header not found in system paths: %s (searched %s)",
                     self.path,
                     search_paths,
                 )

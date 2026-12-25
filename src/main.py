@@ -5,9 +5,9 @@ import sys
 import lexer
 import parser as p
 import structure
-import codegen
-import assembler
-import nasmgen
+from codegen import assembler
+from codegen import codegen
+from codegen import nasmgen
 
 
 def parse_args():
@@ -43,18 +43,16 @@ def parse_args():
         "-T",
         "--target",
         metavar="ARCH",
-        choices=["x86_64", "arm64"],
-        help="Target architecture for asm blocks: x86_64 or arm64 (default: auto-detect)",
+        choices=["x86_64"],
+        help="Target architecture for asm blocks (supported: x86_64)",
     )
 
     parser.add_argument(
         "-F",
         "--format",
         metavar="FORMAT",
-        choices=["macho", "elf"],
-        help="Object file format: macho (ARM64 macOS), elf (Linux). "
-        "Overrides auto-detection. Note: NASM does not support ARM64 Mach-O; "
-        "use auto-detection on Apple Silicon.",
+        choices=["elf"],
+        help="Object file format (supported: elf for Linux x86_64).",
     )
 
     parser.add_argument(
@@ -152,29 +150,19 @@ def preprocess_source(source, target_arch=None):
 
     Args:
         source: Source code string
-        target_arch: Target architecture (x86_64, arm64) or None for auto-detect
-    
+        target_arch: Target architecture (kept for API compatibility; only x86_64 is supported)
+
     Returns:
         Preprocessed source code string
     """
-    import platform
     import re
     # Replace C23 nullptr with 0 for C11 compatibility
     source = re.sub(r"\bnullptr\b", "0", source)
-    
-    # Define architecture macros
-    if target_arch is None:
-        arch = platform.machine()
-    else:
-        arch = target_arch
-    
+
     defined_macros = {}
-    
-    # Add architecture defines
-    if arch in ("arm64", "aarch64"):
-        defined_macros["__ARM64__"] = "1"
-    elif arch in ("x86_64", "amd64"):
-        defined_macros["__x86_64__"] = "1"
+
+    # The compiler targets Linux x86_64 only.
+    defined_macros["__x86_64__"] = "1"
     
     lines = source.split('\n')
     output_lines = []
@@ -511,8 +499,19 @@ def main():
     for path in args.files:
         if not path.endswith((".ix", ".ih")):
             print(f"Error: Only .ix/.ih files are supported, got '{path}'")
+            had_errors = True
             continue
         try:
+            # -----------------------------
+            # Token dump mode
+            # -----------------------------
+            if args.tokens:
+                with open(path, "r") as f:
+                    content = f.read()
+                for token in lexer.Lexer(content).lex():
+                    print(token)
+                continue
+
             tokens, output, objects, asm_blocks = compile_file(path, args.target)
 
             # -----------------------------
@@ -526,29 +525,8 @@ def main():
             # ASM mode
             # -----------------------------
             if args.asm:
-                # Determine target architecture for filtering
-                target_arch = getattr(args, "target", None)
-                if target_arch:
-                    target_is_arm64 = (target_arch == "arm64")
-                else:
-                    # Auto-detect from platform
-                    import platform
-                    is_macos = platform.system() == "Darwin"
-                    current_arch = platform.machine()
-                    if is_macos:
-                        target_is_arm64 = (current_arch == "arm64")
-                    else:
-                        target_is_arm64 = False
-
                 for asm_block in asm_blocks:
-                    # Check if block matches target architecture
-                    if asm_block.syntax:
-                        block_is_arm64, _ = nasmgen.get_asm_config(asm_block.syntax)
-                        if target_is_arm64 and not block_is_arm64:
-                            continue
-                        if not target_is_arm64 and block_is_arm64:
-                            continue
-                    nasmgen.print_asm_block(asm_block, target_is_arm64)
+                    nasmgen.print_asm_block(asm_block)
                 continue
 
             # -----------------------------
@@ -579,8 +557,11 @@ def main():
                     getattr(args, "target", None),
                     getattr(args, "format", None),
                 )
+                exe_path_arg = args.output
+                if exe_path_arg and exe_path_arg.endswith(".c"):
+                    exe_path_arg = exe_path_arg[:-2]
                 exe_path = assembler.compile_with_gcc(
-                    c_path, args.output, args.cflags, asm_object_files
+                    c_path, exe_path_arg, args.cflags, asm_object_files
                 )
                 print(f"Compiled to: {exe_path}")
 

@@ -1,0 +1,119 @@
+# i++ Compiler Version
+
+**Current version:** `0.020.10`
+
+## Version format
+
+Use `X.XXX.XX` for i++ compiler versions:
+
+| Component | Meaning |
+| --- | --- |
+| `X` | Major version. It remains `0` while i++ is pre-stable and becomes `1` only at `1.000.00`, once every release gate passes. |
+| First digit of `XXX` | Minor version, written as one digit. |
+| Last two digits of `XXX` | Number of shipped language features and standard-library modules, zero-padded to two digits. |
+| `XX` | Number of immediate patches in the current development cycle. It resets to `00` when a release is cut. |
+
+Build the middle component by concatenating the minor version and the two-digit feature count. For example, `0.121.09` means major `0`, minor `1`, `21` shipped features or modules, and `09` immediate patches.
+
+## Counting policy
+
+> The last two digits of `XXX` count only implemented, user-facing language features and standard-library modules.
+
+- Count one value for each distinct capability.
+- Do not count toolchain internals such as the lexer, parser, code generator, packaging, or editor extension.
+- Do not count raw commit totals.
+- Do not count documentation-only changes or unimplemented features.
+
+## Current version calculation
+
+- Major version: `0`
+- Minor version: `0`
+- Language features: `15`
+- Standard-library modules: `5`
+- Feature count: `15 + 5 = 20`; with the minor digit, the middle component is `020`
+- Immediate patches: `10`, written as `10`
+
+**Calculated current version:** `0.020.10`
+
+### Language features
+
+**15 implemented:**
+
+1. C11 primitive types
+2. Pointers
+3. Arrays, including multidimensional arrays, initializers, and designators
+4. `string`, with first-class usage and automatic memory management
+5. Dynamic arrays with `push` and `pop`
+6. `len()` built-in
+7. Plain structs, including `string` and dynamic-array members
+8. `typedef`, including `size_t` aliases
+9. Storage qualifiers and `sizeof`
+10. Control flow: `if`, `else`, `while`, `do`, `for`, `switch`, `case`, `default`, `break`, `continue`, `return`, and `goto`
+11. Functions, including definitions, calls, prototypes, variadic functions, and casts
+12. Heap allocation with `allocate` and `free`
+13. Inline assembly using x86_64 Linux NASM blocks
+14. Namespaces, with `space` declarations and `@` access
+15. Selective imports using `using` and `expose`, with used-only insertion
+
+### Standard library
+
+**5 implemented modules:**
+
+- Iodine `printd`
+- Iodine `string`
+- Iodine `streamer`
+- Iodine `regex`
+- Iodine `spoon`
+
+## Not counted
+
+The following features are not implemented and are not included in the feature count, per `AGENTS.md`:
+
+- Tuples
+- Lambdas
+- Typed struct inheritance
+- Struct `init` and `end` blocks with member functions
+- `autoremove`
+- Robbery
+- `auto` inferred types (`auto x = ...` is not accepted; `auto` is only consumed as a storage specifier)
+- Unions (parsed, but codegen does not emit union definitions)
+- Enums (parsed, but codegen does not emit enum definitions)
+- Dynamic-array `remove` method (only `push` and `pop` are wired in codegen)
+- Iodine `rocket` (file exists but is empty)
+
+## Immediate patches
+
+**Current `XX`: `10`**
+
+The patches in the current audit cycle are:
+
+1. `-t` / `--tokens` wiring
+2. Makefile `.ix` targets and test rule
+3. Bad-extension exit code
+4. `-a` ASM architecture detection
+5. `-c -o .c` clobber fix
+6. CI `PYTHONPATH` scope
+7. Container recipe syntax and paths
+8. English header warning
+9. ARM64 syscall revert (superseded by the Linux x86_64 ELF target cleanup)
+10. Linux x86_64 ELF target cleanup
+
+The 39 commits preceding the OpenRouter update in PR #154 do not add to the patch count:
+
+- Documentation and version-format changes are excluded.
+- PR-agent, labeler, CI, packaging, release, and OpenRouter workflow changes are toolchain/internal changes.
+- Midlevel IR lowering and optimizer changes are not counted until they are wired into the shipped compiler path.
+
+## Recompute after changes
+
+Update the version when the implementation changes:
+
+- **Language feature or standard-library module shipped:** increment the last two digits of `XXX` and add it to the current counts.
+- **Urgent small fix shipped:** increment `XX` and add it to the immediate-patches list.
+- **Release cut:** reset `XX` to `00`.
+- **Stable `1.000.00` release:** set `X` to `1` only when all release gates pass:
+  - The compiler is stable, with no open correctness bugs.
+  - Struct classes are implemented, including `init`, `end`, and member functions.
+  - x86_64 assembly is solid.
+  - The compiler targets Linux x86_64 ELF only.
+  - The compiler is ready for self-hosting.

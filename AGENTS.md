@@ -2,7 +2,7 @@
 
 > **Source of truth**: https://hypotenuse.mintlify.app supersedes this file for language features, CLI flags, and stdlib reference. When this file conflicts with Mintlify, Mintlify wins.
 >
-> **⚠ macOS support is being dropped.** The ARM64 macOS (Mach-O) backend is deprecated and will be removed in a future release. All future development targets Linux x86_64 only.
+> **Target support**: inline assembly and generated objects target Linux x86_64 ELF only. ARM64 and Mach-O targets are not supported. macOS may host the Linux x86_64 container workflow, but it is not a compilation target.
 
 ---
 
@@ -108,10 +108,10 @@ asm int addInts(int a, int b) {
 ```
 
 - Each `asm` block → separate `.asm` file → NASM → GCC linker
-- `syntax`: `x86_64_linux`, `arm64_macho` (deprecated)
-- `return` = `ret`; implicit return is `rax` (x86) / `x0` (ARM64). Required for non-`void`.
+- `syntax`: `x86_64_linux` only; ARM64 and Mach-O syntax values are rejected
+- `return` = `ret`; implicit return is `rax` on x86_64. Required for non-`void`.
 - `asm` blocks are opaque to the simulation pass
-- Text section mandatory: `section .text` (x86), `.section __TEXT,__text` (ARM64)
+- Text section mandatory: `section .text`
 
 ### Standard Library (iodine)
 
@@ -119,7 +119,7 @@ Standard library files are located in `/usr/lib/PLIBS/iodine/` (system) and `~/.
 
 - `printd(value)` — type-aware print
 - `printfs(format, ...)` — formatted print with `{expr}` interpolation and `%` specifiers
-- String library — comparison, copy, concat, search (x86_64 and ARM64)
+- String library — comparison, copy, concat, search (x86_64 Linux)
 
 ### Compiler Pipeline
 
@@ -150,7 +150,7 @@ Standard library files are located in `/usr/lib/PLIBS/iodine/` (system) and `~/.
 
 ### Overview
 
-This document describes how to use Apple's native `container` CLI to build and run the i++ (i++) compiler on macOS systems with Apple Silicon. The `container` tool provides lightweight virtual machine virtualization specifically optimized for Apple Silicon, offering a native alternative to Docker.
+This document describes host tooling: Apple's native `container` CLI on Apple Silicon macOS builds and runs the Linux x86_64 i++ compiler. The container target is Linux x86_64 ELF; macOS is a host environment only and is not a supported compilation target. The `container` tool provides lightweight virtual machine virtualization specifically optimized for Apple Silicon, offering a native alternative to Docker.
 
 ### Prerequisites
 

@@ -23,7 +23,8 @@ asm functionName(params) {
 - syntax describes what syntax is being used
 - Every `asm` block must explicitly declare its text section for the selected syntax.
   Use `section .text` for x86_64 NASM targets
-- `return;` emits `ret`; `return expr;` moves the expression result to `rax` on x86_64 or `x0` on ARM64 before returning.
+- `return;` emits `ret`; `return expr;` moves the expression result to `rax` on x86_64 before returning.
+- Only Linux x86_64 ELF syntax is supported. `syntax arm64_linux`, `syntax arm64_macho`, and other ARM or Mach-O syntax values are rejected.
 - Variable declarations inside `asm` blocks may omit semicolons; newlines terminate ASM declarations and instructions.
 - Each `asm` block becomes its **own `.asm` file**.
 
