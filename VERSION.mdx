@@ -1,6 +1,6 @@
 # i++ Compiler Version
 
-**Current version:** `0.021.09`
+**Current version:** `0.018.10`
 
 ## Version format
 
@@ -28,43 +28,40 @@ Build the middle component by concatenating the minor version and the two-digit 
 
 - Major version: `0`
 - Minor version: `0`
-- Language features: `18`
-- Standard-library modules or additions: `3`
-- Feature count: `18 + 3 = 21`; with the minor digit, the middle component is `021`
-- Immediate patches: `9`, written as `09`
+- Language features: `15`
+- Standard-library modules: `3`
+- Feature count: `15 + 3 = 18`; with the minor digit, the middle component is `018`
+- Immediate patches: `10`, written as `10`
 
-**Calculated current version:** `0.021.09`
+**Calculated current version:** `0.018.10`
 
 ### Language features
 
-**18 implemented:**
+**15 implemented:**
 
 1. C11 primitive types
 2. Pointers
 3. Arrays, including multidimensional arrays, initializers, and designators
 4. `string`, with first-class usage and automatic memory management
-5. `auto`, with inferred types
-6. Dynamic arrays with `push`, `pop`, and `remove`
-7. `len()` built-in
-8. Plain structs, including `string` and dynamic-array members
-9. Unions
-10. Enums
-11. `typedef`, including `size_t` aliases
-12. Storage qualifiers and `sizeof`
-13. Control flow: `if`, `else`, `while`, `do`, `for`, `switch`, `case`, `default`, `break`, `continue`, `return`, and `goto`
-14. Functions, including definitions, calls, prototypes, variadic functions, and casts
-15. Heap allocation with `allocate` and `free`
-16. Inline assembly using x86_64 Linux NASM blocks
-17. Namespaces, with `space` declarations and `@` access
-18. Selective imports using `using` and `expose`, with used-only insertion
+5. Dynamic arrays with `push` and `pop`
+6. `len()` built-in
+7. Plain structs, including `string` and dynamic-array members
+8. `typedef`, including `size_t` aliases
+9. Storage qualifiers and `sizeof`
+10. Control flow: `if`, `else`, `while`, `do`, `for`, `switch`, `case`, `default`, `break`, `continue`, `return`, and `goto`
+11. Functions, including definitions, calls, prototypes, variadic functions, and casts
+12. Heap allocation with `allocate` and `free`
+13. Inline assembly using x86_64 Linux NASM blocks
+14. Namespaces, with `space` declarations and `@` access
+15. Selective imports using `using` and `expose`, with used-only insertion
 
 ### Standard library
 
-**3 implemented modules or additions:**
+**3 implemented modules:**
 
 - Iodine `printd`
-- Iodine string and streamer libraries
-- Fork additions from `pr138-fork`
+- Iodine `string`
+- Iodine `streamer`
 
 ## Not counted
 
@@ -76,10 +73,15 @@ The following features are not implemented and are not included in the feature c
 - Struct `init` and `end` blocks with member functions
 - `autoremove`
 - Robbery
+- `auto` inferred types (`auto x = ...` is not accepted; `auto` is only consumed as a storage specifier)
+- Unions (parsed, but codegen does not emit union definitions)
+- Enums (parsed, but codegen does not emit enum definitions)
+- Dynamic-array `remove` method (only `push` and `pop` are wired in codegen)
+- Fork standard-library additions from `pr138-fork` (not present on this branch)
 
 ## Immediate patches
 
-**Current `XX`: `09`**
+**Current `XX`: `10`**
 
 The patches in the current audit cycle are:
 
@@ -91,7 +93,8 @@ The patches in the current audit cycle are:
 6. CI `PYTHONPATH` scope
 7. Container recipe syntax and paths
 8. English header warning
-9. ARM64 syscall revert
+9. ARM64 syscall revert (superseded by the Linux x86_64 ELF target cleanup)
+10. Linux x86_64 ELF target cleanup
 
 The 39 commits preceding the OpenRouter update in PR #154 do not add to the patch count:
 
