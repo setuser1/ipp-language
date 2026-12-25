@@ -9,7 +9,7 @@ documentation:
               - '**/*.md'
               - '**/*.txt'
 
-update/addition:
+update:
   - changed-files:
       - any-glob-to-any-file:
           - 'src/**'
@@ -25,44 +25,12 @@ update/addition:
           - '.github/workflows/**'
           - '.github/labeler.yml'
 
-"area: compiler":
-  - changed-files:
-      - any-glob-to-any-file:
-          - 'src/**'
-
-"area: standard library":
-  - changed-files:
-      - any-glob-to-any-file:
-          - 'iodine/**'
-
-"area: tests and examples":
+testing:
   - changed-files:
       - any-glob-to-any-file:
           - 'test/**'
           - 'tests/**'
           - 'examples/**'
-
-"area: documentation":
-  - changed-files:
-      - any-glob-to-any-file:
-          - 'docs/**'
-          - '**/*.md'
-          - '**/*.txt'
-
-"area: ci":
-  - changed-files:
-      - any-glob-to-any-file:
-          - '.github/workflows/**'
-          - '.github/labeler.yml'
-          - '.github/labeler.yaml'
-
-"area: build":
-  - changed-files:
-      - any-glob-to-any-file:
-          - 'Makefile'
-          - 'requirements*.txt'
-          - 'pyproject.toml'
-          - 'setup.py'
 
 bug:
   - head-branch:

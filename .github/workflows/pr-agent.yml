@@ -13,6 +13,9 @@ jobs:
   pr_agent_job:
     runs-on: ubuntu-latest
     steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
       - name: Check OpenRouter API key
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_SECRET }}
@@ -29,6 +32,7 @@ jobs:
           python3 - <<'PY' >> "$GITHUB_ENV"
           import json
           import os
+          import re
           import subprocess
 
           raw = subprocess.check_output(
@@ -40,8 +44,17 @@ jobs:
               ],
               text=True,
           )
-          # Labels managed by .github/workflows/label.yml are left to that workflow.
-          labeler_managed = {"bug", "documentation", "Feature-Suggestion", "patch"}
+          # Labels managed by .github/labeler.yml are left to the labeler workflow.
+          with open(".github/labeler.yml", encoding="utf-8") as handle:
+              labeler_config = handle.read()
+          labeler_managed = {
+              "".join(match)
+              for match in re.findall(
+                  r'^(?:"([^"]+)"|\'([^\']+)\'|([^:\s][^:]*?)):\s*$',
+                  labeler_config,
+                  re.MULTILINE,
+              )
+          } - {"changed-files-labels-limit"}
           labels = {}
           for item in json.loads(raw):
               name = item["name"]
