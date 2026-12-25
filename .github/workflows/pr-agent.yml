@@ -29,9 +29,34 @@ jobs:
           OPENROUTER__API_BASE: https://openrouter.ai/api/v1
           CONFIG__MODEL: openrouter/free
           CONFIG__FALLBACK_MODELS: openrouter/free
-          CONFIG__CUSTOM_MODEL_MAX_TOKENS: 128000
-          # Labels are owned by .github/workflows/label.yml, not PR Agent.
+          # Both are needed: max_model_tokens caps custom_model_max_tokens.
+          CONFIG__CUSTOM_MODEL_MAX_TOKENS: 400000
+          CONFIG__MAX_MODEL_TOKENS: 400000
+          # Built-in review labels stay off because they would create new labels.
           PR_REVIEWER__ENABLE_REVIEW_LABELS_SECURITY: "false"
           PR_REVIEWER__ENABLE_REVIEW_LABELS_EFFORT: "false"
+          # PR Agent can only assign existing repository labels.
+          CONFIG__ENABLE_CUSTOM_LABELS: "true"
+          CUSTOM_LABELS: >-
+            @json {
+            "bug": {"description": "Use when the PR fixes a bug or broken behavior."},
+            "documentation": {"description": "Use when the PR changes or adds documentation."},
+            "duplicate": {"description": "Use when the PR duplicates existing work or another pull request."},
+            "help wanted": {"description": "Use when the PR needs extra help or contributors."},
+            "invalid": {"description": "Use when the PR does not seem valid or does not fit the project."},
+            "question": {"description": "Use when the PR raises a question or needs more information."},
+            "wontfix": {"description": "Use when the PR should not be merged or fixed."},
+            "update": {"description": "Use when the PR updates existing files or content without a more specific label."},
+            "patch": {"description": "Use when the PR is a small fix or patch to functionality or a file."},
+            "AI slop": {"description": "Use when the PR looks low-quality or automatically generated with little useful change."},
+            "NEED IMMEDIATE ATTENTION": {"description": "Use when the PR fixes an urgent problem or needs urgent review."},
+            "unknown": {"description": "Use when the purpose of the PR is unclear or very vague."},
+            "Feature-Suggestion": {"description": "Use when the PR adds or proposes a new feature."},
+            "Dead/Unnecessary Code Removal": {"description": "Use when the PR removes dead, unused, or unnecessary code."},
+            "architecture": {"description": "Use when the PR changes architecture or stage boundaries."},
+            "refactor": {"description": "Use when the PR refactors codegen code without changing behavior."},
+            "testing": {"description": "Use when the PR adds regression or pipeline tests."},
+            "Creation": {"description": "Use when the PR mainly adds a new file."}
+            }
           GITHUB_ACTION_CONFIG__HANDLE_PUSH_TRIGGER: "true"
-          GITHUB_ACTION_CONFIG__PUSH_COMMANDS: "/review"
+          GITHUB_ACTION_CONFIG__PUSH_COMMANDS: '["/review", "/generate_labels"]'
