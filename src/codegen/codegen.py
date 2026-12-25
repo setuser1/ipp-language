@@ -1917,6 +1917,15 @@ class CodeGen:
         else:
             prefix = lib_name
 
+        # Register in-file space prefixes before dependency scanning so calls
+        # such as func@space resolve inside consolidated plibs.
+        for decl in plib_ast.declarations:
+            if isinstance(decl, p.SpaceDecl):
+                actual_prefix = (
+                    prefix if prefix == decl.name else f"{prefix}_{decl.name}"
+                )
+                self._space_prefix_map[decl.name] = actual_prefix
+
         # Build a dependency closure for plib functions before emission.
         # This keeps helpers called by a used public function while pruning truly
         # unused helpers when no entry point reaches them.
