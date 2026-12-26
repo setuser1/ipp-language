@@ -25,50 +25,10 @@ jobs:
             exit 1
           fi
 
-      - name: Load existing repository labels
+      - name: Prepare existing repository labels
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          python3 - <<'PY' >> "$GITHUB_ENV"
-          import json
-          import os
-          import re
-          import subprocess
-
-          raw = subprocess.check_output(
-              [
-                  "gh", "label", "list",
-                  "--repo", os.environ["GITHUB_REPOSITORY"],
-                  "--limit", "1000",
-                  "--json", "name,description",
-              ],
-              text=True,
-          )
-          # Labels managed by .github/labeler.yml are left to the labeler workflow.
-          with open(".github/labeler.yml", encoding="utf-8") as handle:
-              labeler_config = handle.read()
-          labeler_managed = {
-              "".join(match)
-              for match in re.findall(
-                  r'^(?:"([^"]+)"|\'([^\']+)\'|([^:\s][^:]*?)):\s*$',
-                  labeler_config,
-                  re.MULTILINE,
-              )
-          } - {"changed-files-labels-limit"}
-          labels = {}
-          for item in json.loads(raw):
-              name = item["name"]
-              if name in labeler_managed:
-                  continue
-              description = (item.get("description") or "").strip().replace("\n", " ")
-              if description:
-                  description = f'Use when the PR matches the repository label "{name}": {description}'
-              else:
-                  description = f'Use when the PR matches the repository label "{name}".'
-              labels[name] = {"description": description}
-          print("CONFIG__ENABLE_CUSTOM_LABELS=true")
-          print("CUSTOM_LABELS=@json " + json.dumps(labels))
-          PY
+        run: python3 .github/scripts/pr_agent_label_config.py
 
       - name: The PR Agent
         uses: The-PR-Agent/pr-agent@v0.41.1
