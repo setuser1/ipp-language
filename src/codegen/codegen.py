@@ -63,6 +63,172 @@ TYPE_MAP = {
 
 DEFAULT_DYNAM_CAPACITY = 4
 
+CTRI_ALLOCATOR_HELPERS = """
+#define __CTRI_HEAP_SIZE 4194304
+#define __CTRI_HEADER_SIZE 12
+void* __ctri_malloc(int size);
+void __ctri_free(void* ptr);
+void* __ctri_realloc(void* ptr, int new_size);
+static char __ctri_heap[__CTRI_HEAP_SIZE];
+
+void* __ctri_malloc(int size) {
+    int pos = 0;
+    size = (size + 7) & ~7;
+    if (size <= 0) return (void*)0;
+    while (pos < __CTRI_HEAP_SIZE) {
+        int* block_size = (int*)(__ctri_heap + pos);
+        int* block_free = (int*)(__ctri_heap + pos + sizeof(int));
+        int* block_next = (int*)(__ctri_heap + pos + 2 * sizeof(int));
+        if (*block_size == 0) {
+            *block_size = size;
+            *block_free = 0;
+            *block_next = 0;
+            return (void*)(__ctri_heap + pos + __CTRI_HEADER_SIZE);
+        }
+        if (*block_free && *block_size >= size) {
+            int remaining = *block_size - size;
+            if (remaining > (int)(__CTRI_HEADER_SIZE)) {
+                int next_pos = pos + __CTRI_HEADER_SIZE + size;
+                *(int*)(__ctri_heap + next_pos) = remaining - __CTRI_HEADER_SIZE;
+                *(int*)(__ctri_heap + next_pos + sizeof(int)) = 1;
+                *(int*)(__ctri_heap + next_pos + 2 * sizeof(int)) = 0;
+                *block_next = next_pos;
+            }
+            *block_free = 0;
+            *block_size = size;
+            return (void*)(__ctri_heap + pos + __CTRI_HEADER_SIZE);
+        }
+        if (*block_next == 0) {
+            int new_pos = pos + __CTRI_HEADER_SIZE + *block_size;
+            if (new_pos + __CTRI_HEADER_SIZE + size > __CTRI_HEAP_SIZE)
+                return (void*)0;
+            *(int*)(__ctri_heap + new_pos) = size;
+            *(int*)(__ctri_heap + new_pos + sizeof(int)) = 0;
+            *(int*)(__ctri_heap + new_pos + 2 * sizeof(int)) = 0;
+            *block_next = new_pos;
+            return (void*)(__ctri_heap + new_pos + __CTRI_HEADER_SIZE);
+        }
+        pos = *block_next;
+    }
+    return (void*)0;
+}
+
+void __ctri_free(void* ptr) {
+    if (!ptr) return;
+    int pos = (int)((char*)ptr - __ctri_heap) - __CTRI_HEADER_SIZE;
+    if (pos < 0 || pos >= __CTRI_HEAP_SIZE) return;
+    *(int*)(__ctri_heap + pos + sizeof(int)) = 1;
+    int* next = (int*)(__ctri_heap + pos + 2 * sizeof(int));
+    while (*next != 0) {
+        int next_free = *(int*)(__ctri_heap + *next + sizeof(int));
+        if (!next_free) break;
+        int total = *(int*)(__ctri_heap + pos) + __CTRI_HEADER_SIZE + *(int*)(__ctri_heap + *next);
+        *(int*)(__ctri_heap + pos) = total;
+        *next = *(int*)(__ctri_heap + *next + 2 * sizeof(int));
+    }
+}
+
+void* __ctri_realloc(void* ptr, int new_size) {
+    if (!ptr) return __ctri_malloc(new_size);
+    int pos = (int)((char*)ptr - __ctri_heap) - __CTRI_HEADER_SIZE;
+    if (pos < 0 || pos >= __CTRI_HEAP_SIZE) return (void*)0;
+    int old_size = *(int*)(__ctri_heap + pos);
+    new_size = (new_size + 7) & ~7;
+    if (new_size <= old_size) return ptr;
+    int* next = (int*)(__ctri_heap + pos + 2 * sizeof(int));
+    if (*next != 0) {
+        int next_free = *(int*)(__ctri_heap + *next + sizeof(int));
+        if (next_free) {
+            int next_size = *(int*)(__ctri_heap + *next);
+            int combined = old_size + __CTRI_HEADER_SIZE + next_size;
+            if (combined >= new_size) {
+                int remaining = combined - new_size;
+                *(int*)(__ctri_heap + pos) = new_size;
+                if (remaining > (int)(__CTRI_HEADER_SIZE)) {
+                    int next_pos = pos + __CTRI_HEADER_SIZE + new_size;
+                    *(int*)(__ctri_heap + next_pos) = remaining - __CTRI_HEADER_SIZE;
+                    *(int*)(__ctri_heap + next_pos + sizeof(int)) = 1;
+                    *(int*)(__ctri_heap + next_pos + 2 * sizeof(int)) = 0;
+                    *next = next_pos;
+                } else {
+                    *next = *(int*)(__ctri_heap + *next + 2 * sizeof(int));
+                }
+                return ptr;
+            }
+        }
+    }
+    void* new_ptr = __ctri_malloc(new_size);
+    if (new_ptr == ptr) return ptr;
+    if (new_ptr) {
+        char* src = (char*)ptr;
+        char* dst = (char*)new_ptr;
+        int i;
+        for (i = 0; i < old_size; i++) dst[i] = src[i];
+    }
+    __ctri_free(ptr);
+    return new_ptr;
+}
+
+"""
+
+CTRI_STRING_HELPERS = """
+int __ctri_strlen(char* s) {
+    char* p = s;
+    while (*p) p++;
+    return (int)(p - s);
+}
+
+char* __ctri_strcpy(char* dest, char* src) {
+    char* d = dest;
+    while ((*d++ = *src++));
+    return dest;
+}
+
+char* __ctri_strcat(char* dest, char* src) {
+    char* d = dest;
+    while (*d) d++;
+    while ((*d++ = *src++));
+    return dest;
+}
+
+int __ctri_strcmp(char* a, char* b) {
+    while (*a && *a == *b) { a++; b++; }
+    return (unsigned char)*a - (unsigned char)*b;
+}
+
+char* __ctri_strdup(char* s) {
+    int len = __ctri_strlen(s);
+    char* d = __ctri_malloc(len + 1);
+    if (d) __ctri_strcpy(d, s);
+    return d;
+}
+
+"""
+
+def _is_string_literal(node):
+    """Return True when node is a quoted string literal."""
+    return (
+        isinstance(node, Literal)
+        and isinstance(node.value, str)
+        and node.value.startswith('"')
+    )
+
+
+def _is_numeric_literal(node):
+    """Return True when node is an integer numeric literal."""
+    if not isinstance(node, Literal):
+        return False
+    if isinstance(node.value, int):
+        return True
+    if isinstance(node.value, str):
+        try:
+            int(node.value)
+        except ValueError:
+            return False
+        return True
+    return False
+
+
 class CodeGen:
     def __init__(self, ast, structor, layouts=None, source_path=None, target_arch=None):
         self.ast = ast
@@ -137,220 +303,14 @@ class CodeGen:
         if self._ctri_allocator_helpers_generated:
             return
         self._ctri_allocator_helpers_generated = True
-        self._helper_lines.append("")
-        self._helper_lines.append("#define __CTRI_HEAP_SIZE 4194304")
-        self._helper_lines.append("#define __CTRI_HEADER_SIZE 12")
-        self._helper_lines.append("void* __ctri_malloc(int size);")
-        self._helper_lines.append("void __ctri_free(void* ptr);")
-        self._helper_lines.append("void* __ctri_realloc(void* ptr, int new_size);")
-        self._helper_lines.append("static char __ctri_heap[__CTRI_HEAP_SIZE];")
-        self._helper_lines.append("")
-        self._helper_lines.append("void* __ctri_malloc(int size) {")
-        self._helper_lines.append("    int pos = 0;")
-        self._helper_lines.append("    size = (size + 7) & ~7;")
-        self._helper_lines.append("    if (size <= 0) return (void*)0;")
-        self._helper_lines.append("    while (pos < __CTRI_HEAP_SIZE) {")
-        self._helper_lines.append(
-            "        int* block_size = (int*)(__ctri_heap + pos);"
-        )
-        self._helper_lines.append(
-            "        int* block_free = (int*)(__ctri_heap + pos + sizeof(int));"
-        )
-        self._helper_lines.append(
-            "        int* block_next = (int*)(__ctri_heap + pos + 2 * sizeof(int));"
-        )
-        self._helper_lines.append("        if (*block_size == 0) {")
-        self._helper_lines.append("            *block_size = size;")
-        self._helper_lines.append("            *block_free = 0;")
-        self._helper_lines.append("            *block_next = 0;")
-        self._helper_lines.append(
-            "            return (void*)(__ctri_heap + pos + __CTRI_HEADER_SIZE);"
-        )
-        self._helper_lines.append("        }")
-        self._helper_lines.append("        if (*block_free && *block_size >= size) {")
-        self._helper_lines.append("            int remaining = *block_size - size;")
-        self._helper_lines.append(
-            "            if (remaining > (int)(__CTRI_HEADER_SIZE)) {"
-        )
-        self._helper_lines.append(
-            "                int next_pos = pos + __CTRI_HEADER_SIZE + size;"
-        )
-        self._helper_lines.append(
-            "                *(int*)(__ctri_heap + next_pos) = remaining - __CTRI_HEADER_SIZE;"
-        )
-        self._helper_lines.append(
-            "                *(int*)(__ctri_heap + next_pos + sizeof(int)) = 1;"
-        )
-        self._helper_lines.append(
-            "                *(int*)(__ctri_heap + next_pos + 2 * sizeof(int)) = 0;"
-        )
-        self._helper_lines.append("                *block_next = next_pos;")
-        self._helper_lines.append("            }")
-        self._helper_lines.append("            *block_free = 0;")
-        self._helper_lines.append("            *block_size = size;")
-        self._helper_lines.append(
-            "            return (void*)(__ctri_heap + pos + __CTRI_HEADER_SIZE);"
-        )
-        self._helper_lines.append("        }")
-        self._helper_lines.append("        if (*block_next == 0) {")
-        self._helper_lines.append(
-            "            int new_pos = pos + __CTRI_HEADER_SIZE + *block_size;"
-        )
-        self._helper_lines.append(
-            "            if (new_pos + __CTRI_HEADER_SIZE + size > __CTRI_HEAP_SIZE)"
-        )
-        self._helper_lines.append("                return (void*)0;")
-        self._helper_lines.append("            *(int*)(__ctri_heap + new_pos) = size;")
-        self._helper_lines.append(
-            "            *(int*)(__ctri_heap + new_pos + sizeof(int)) = 0;"
-        )
-        self._helper_lines.append(
-            "            *(int*)(__ctri_heap + new_pos + 2 * sizeof(int)) = 0;"
-        )
-        self._helper_lines.append("            *block_next = new_pos;")
-        self._helper_lines.append(
-            "            return (void*)(__ctri_heap + new_pos + __CTRI_HEADER_SIZE);"
-        )
-        self._helper_lines.append("        }")
-        self._helper_lines.append("        pos = *block_next;")
-        self._helper_lines.append("    }")
-        self._helper_lines.append("    return (void*)0;")
-        self._helper_lines.append("}")
-        self._helper_lines.append("")
-        self._helper_lines.append("void __ctri_free(void* ptr) {")
-        self._helper_lines.append("    if (!ptr) return;")
-        self._helper_lines.append(
-            "    int pos = (int)((char*)ptr - __ctri_heap) - __CTRI_HEADER_SIZE;"
-        )
-        self._helper_lines.append("    if (pos < 0 || pos >= __CTRI_HEAP_SIZE) return;")
-        self._helper_lines.append("    *(int*)(__ctri_heap + pos + sizeof(int)) = 1;")
-        self._helper_lines.append(
-            "    int* next = (int*)(__ctri_heap + pos + 2 * sizeof(int));"
-        )
-        self._helper_lines.append("    while (*next != 0) {")
-        self._helper_lines.append(
-            "        int next_free = *(int*)(__ctri_heap + *next + sizeof(int));"
-        )
-        self._helper_lines.append("        if (!next_free) break;")
-        self._helper_lines.append(
-            "        int total = *(int*)(__ctri_heap + pos) + __CTRI_HEADER_SIZE + *(int*)(__ctri_heap + *next);"
-        )
-        self._helper_lines.append("        *(int*)(__ctri_heap + pos) = total;")
-        self._helper_lines.append(
-            "        *next = *(int*)(__ctri_heap + *next + 2 * sizeof(int));"
-        )
-        self._helper_lines.append("    }")
-        self._helper_lines.append("}")
-        self._helper_lines.append("")
-        self._helper_lines.append("void* __ctri_realloc(void* ptr, int new_size) {")
-        self._helper_lines.append("    if (!ptr) return __ctri_malloc(new_size);")
-        self._helper_lines.append(
-            "    int pos = (int)((char*)ptr - __ctri_heap) - __CTRI_HEADER_SIZE;"
-        )
-        self._helper_lines.append(
-            "    if (pos < 0 || pos >= __CTRI_HEAP_SIZE) return (void*)0;"
-        )
-        self._helper_lines.append("    int old_size = *(int*)(__ctri_heap + pos);")
-        self._helper_lines.append("    new_size = (new_size + 7) & ~7;")
-        self._helper_lines.append("    if (new_size <= old_size) return ptr;")
-        self._helper_lines.append(
-            "    int* next = (int*)(__ctri_heap + pos + 2 * sizeof(int));"
-        )
-        self._helper_lines.append("    if (*next != 0) {")
-        self._helper_lines.append(
-            "        int next_free = *(int*)(__ctri_heap + *next + sizeof(int));"
-        )
-        self._helper_lines.append("        if (next_free) {")
-        self._helper_lines.append(
-            "            int next_size = *(int*)(__ctri_heap + *next);"
-        )
-        self._helper_lines.append(
-            "            int combined = old_size + __CTRI_HEADER_SIZE + next_size;"
-        )
-        self._helper_lines.append("            if (combined >= new_size) {")
-        self._helper_lines.append(
-            "                int remaining = combined - new_size;"
-        )
-        self._helper_lines.append(
-            "                *(int*)(__ctri_heap + pos) = new_size;"
-        )
-        self._helper_lines.append(
-            "                if (remaining > (int)(__CTRI_HEADER_SIZE)) {"
-        )
-        self._helper_lines.append(
-            "                    int next_pos = pos + __CTRI_HEADER_SIZE + new_size;"
-        )
-        self._helper_lines.append(
-            "                    *(int*)(__ctri_heap + next_pos) = remaining - __CTRI_HEADER_SIZE;"
-        )
-        self._helper_lines.append(
-            "                    *(int*)(__ctri_heap + next_pos + sizeof(int)) = 1;"
-        )
-        self._helper_lines.append(
-            "                    *(int*)(__ctri_heap + next_pos + 2 * sizeof(int)) = 0;"
-        )
-        self._helper_lines.append("                    *next = next_pos;")
-        self._helper_lines.append("                } else {")
-        self._helper_lines.append(
-            "                    *next = *(int*)(__ctri_heap + *next + 2 * sizeof(int));"
-        )
-        self._helper_lines.append("                }")
-        self._helper_lines.append("                return ptr;")
-        self._helper_lines.append("            }")
-        self._helper_lines.append("        }")
-        self._helper_lines.append("    }")
-        self._helper_lines.append("    void* new_ptr = __ctri_malloc(new_size);")
-        self._helper_lines.append("    if (new_ptr == ptr) return ptr;")
-        self._helper_lines.append("    if (new_ptr) {")
-        self._helper_lines.append("        char* src = (char*)ptr;")
-        self._helper_lines.append("        char* dst = (char*)new_ptr;")
-        self._helper_lines.append("        int i;")
-        self._helper_lines.append(
-            "        for (i = 0; i < old_size; i++) dst[i] = src[i];"
-        )
-        self._helper_lines.append("    }")
-        self._helper_lines.append("    __ctri_free(ptr);")
-        self._helper_lines.append("    return new_ptr;")
-        self._helper_lines.append("}")
-        self._helper_lines.append("")
+        self._helper_lines.extend(CTRI_ALLOCATOR_HELPERS.splitlines())
 
     def _ensure_ctri_string_helpers(self):
         if self._ctri_string_helpers_generated:
             return
         self._ctri_string_helpers_generated = True
         self._ensure_ctri_allocator_helpers()
-        self._helper_lines.append("")
-        self._helper_lines.append("int __ctri_strlen(char* s) {")
-        self._helper_lines.append("    char* p = s;")
-        self._helper_lines.append("    while (*p) p++;")
-        self._helper_lines.append("    return (int)(p - s);")
-        self._helper_lines.append("}")
-        self._helper_lines.append("")
-        self._helper_lines.append("char* __ctri_strcpy(char* dest, char* src) {")
-        self._helper_lines.append("    char* d = dest;")
-        self._helper_lines.append("    while ((*d++ = *src++));")
-        self._helper_lines.append("    return dest;")
-        self._helper_lines.append("}")
-        self._helper_lines.append("")
-        self._helper_lines.append("char* __ctri_strcat(char* dest, char* src) {")
-        self._helper_lines.append("    char* d = dest;")
-        self._helper_lines.append("    while (*d) d++;")
-        self._helper_lines.append("    while ((*d++ = *src++));")
-        self._helper_lines.append("    return dest;")
-        self._helper_lines.append("}")
-        self._helper_lines.append("")
-        self._helper_lines.append("int __ctri_strcmp(char* a, char* b) {")
-        self._helper_lines.append("    while (*a && *a == *b) { a++; b++; }")
-        self._helper_lines.append("    return (unsigned char)*a - (unsigned char)*b;")
-        self._helper_lines.append("}")
-        self._helper_lines.append("")
-        self._helper_lines.append("char* __ctri_strdup(char* s) {")
-        self._helper_lines.append("    int len = __ctri_strlen(s);")
-        self._helper_lines.append("    char* d = __ctri_malloc(len + 1);")
-        self._helper_lines.append("    if (d) __ctri_strcpy(d, s);")
-        self._helper_lines.append("    return d;")
-        self._helper_lines.append("}")
-        self._helper_lines.append("")
+        self._helper_lines.extend(CTRI_STRING_HELPERS.splitlines())
 
     def generate(self) -> str:
         """Main entry point. Returns generated C code as string."""
@@ -360,9 +320,7 @@ class CodeGen:
         self._gen_imports()
 
         # Emit collected includes at the very beginning
-        includes_to_emit = []
-        for inc in sorted(self._collected_includes):
-            includes_to_emit.append(inc)
+        includes_to_emit = sorted(self._collected_includes)
         # We'll prepend includes later after all code is generated
 
         # Generate main program code
@@ -551,7 +509,7 @@ class CodeGen:
         if is_reassign:
             self._emit(f"__ctri_free({target_expr});")
 
-        if isinstance(init_node, Literal) and isinstance(init_node.value, str) and init_node.value.startswith('"'):
+        if _is_string_literal(init_node):
             self._emit(f"{target_expr} = __ctri_strdup({init_node.value});")
         elif isinstance(init_node, Binary) and init_node.op == "+":
             left_expr = self._expr(init_node.left)
@@ -566,22 +524,19 @@ class CodeGen:
 
     def _get_expression_type(self, node) -> str:
         """Determine the type of an expression for codegen purposes."""
+        if _is_string_literal(node):
+            return "string"
         if isinstance(node, Literal):
-            # String literals are strings
-            if isinstance(node.value, str) and node.value.startswith('"'):
-                return "string"
-            return ""  # Other literals
-
+            return ""
         if isinstance(node, Var):
-            # Variables get their type from declaration tracking
             return self._get_dynam_type(node.name) or ""
-
         if isinstance(node, FieldAccess):
-            # Resolve member type through struct field tracking
             return self._resolve_member_dynam_type(node) or ""
-
-        # For other expressions, we could do more analysis but for now keep it simple
         return ""
+
+    def _is_string_expression(self, node) -> bool:
+        """Return True when node evaluates to a string value."""
+        return self._get_expression_type(node) == "string"
 
     def _contains_assignment(self, node) -> bool:
         """Recursively check if an expression contains an assignment."""
@@ -665,37 +620,13 @@ class CodeGen:
 
             # Handle string concatenation: "hello" + "world" or s1 + s2
             if node.op == "+":
-                left_type = self._get_expression_type(node.left)
-                right_type = self._get_expression_type(node.right)
-                left_is_string = left_type == "string" or (
-                    isinstance(node.left, Literal)
-                    and isinstance(node.left.value, str)
-                    and node.left.value.startswith('"')
-                )
-                right_is_string = right_type == "string" or (
-                    isinstance(node.right, Literal)
-                    and isinstance(node.right.value, str)
-                    and node.right.value.startswith('"')
-                )
+                left_is_string = self._is_string_expression(node.left)
+                right_is_string = self._is_string_expression(node.right)
 
                 # string + integer is pointer arithmetic, not concatenation
-                def is_numeric_literal(node):
-                    """Check if a Literal node contains a numeric value."""
-                    if isinstance(node, Literal):
-                        val = node.value
-                        if isinstance(val, int):
-                            return True
-                        if isinstance(val, str):
-                            try:
-                                int(val)
-                                return True
-                            except Exception:
-                                pass
-                    return False
-
-                if left_is_string and is_numeric_literal(node.right):
+                if left_is_string and _is_numeric_literal(node.right):
                     left_is_string = False
-                if right_is_string and is_numeric_literal(node.left):
+                if right_is_string and _is_numeric_literal(node.left):
                     right_is_string = False
 
                 # If either operand is a string or string literal, treat as concatenation
@@ -714,56 +645,12 @@ class CodeGen:
 
             # Handle string comparisons: s == "hello" or s1 == s2
             if node.op in ("==", "!="):
-                left_type = self._get_expression_type(node.left)
-                right_type = self._get_expression_type(node.right)
-
-                # If comparing strings, we need to use __ctri_strcmp
-                if (
-                    left_type == "string"
-                    or (
-                        isinstance(node.left, Literal)
-                        and isinstance(node.left.value, str)
-                        and node.left.value.startswith('"')
-                    )
-                ) or (
-                    right_type == "string"
-                    or (
-                        isinstance(node.right, Literal)
-                        and isinstance(node.right.value, str)
-                        and node.right.value.startswith('"')
-                    )
-                ):
+                if self._is_string_expression(node.left) or self._is_string_expression(node.right):
                     self._ensure_ctri_string_helpers()
-                    # Handle string literal comparison: s == "hello" -> __ctri_strcmp(s, "hello") == 0
-                    if (
-                        isinstance(node.left, Literal)
-                        and isinstance(node.left.value, str)
-                        and node.left.value.startswith('"')
-                    ):
-                        # "hello" == s -> __ctri_strcmp(s, "hello") == 0
-                        return (
-                            f"(__ctri_strcmp({right}, {left}) == 0)"
-                            if node.op == "=="
-                            else f"(__ctri_strcmp({right}, {left}) != 0)"
-                        )
-                    elif (
-                        isinstance(node.right, Literal)
-                        and isinstance(node.right.value, str)
-                        and node.right.value.startswith('"')
-                    ):
-                        # s == "hello" -> __ctri_strcmp(s, "hello") == 0
-                        return (
-                            f"(__ctri_strcmp({left}, {right}) == 0)"
-                            if node.op == "=="
-                            else f"(__ctri_strcmp({left}, {right}) != 0)"
-                        )
-                    else:
-                        # s1 == s2 -> __ctri_strcmp(s1, s2) == 0
-                        return (
-                            f"(__ctri_strcmp({left}, {right}) == 0)"
-                            if node.op == "=="
-                            else f"(__ctri_strcmp({left}, {right}) != 0)"
-                        )
+                    if _is_string_literal(node.left):
+                        left, right = right, left
+                    operator = "==" if node.op == "==" else "!="
+                    return f"(__ctri_strcmp({left}, {right}) {operator} 0)"
 
             # Comparison operators don't need extra parens (avoid gcc warnings)
             if node.op in ("==", "!=", "<", ">", "<=", ">="):
@@ -2746,22 +2633,8 @@ class CodeGen:
                 left = node.initializer.left
                 right = node.initializer.right
                 # Check if both operands are string literals or string variables
-                left_is_string = (
-                    isinstance(left, Literal)
-                    and isinstance(left.value, str)
-                    and left.value.startswith('"')
-                ) or (
-                    isinstance(left, Var)
-                    and self._get_dynam_type(left.name) == "string"
-                )
-                right_is_string = (
-                    isinstance(right, Literal)
-                    and isinstance(right.value, str)
-                    and right.value.startswith('"')
-                ) or (
-                    isinstance(right, Var)
-                    and self._get_dynam_type(right.name) == "string"
-                )
+                left_is_string = self._is_string_expression(left)
+                right_is_string = self._is_string_expression(right)
 
                 if left_is_string and right_is_string:
                     # Generate concatenation: malloc + strcpy + strcat
@@ -2812,7 +2685,7 @@ class CodeGen:
             ):
                 # Convert string to char array: "hello" -> {'h','e','l','l','o','\0'}
                 s = init_val.value[1:-1]  # Remove quotes
-                chars = [f"'{c}'" if c not in '\\"' else f"'{c}'" for c in s]
+                chars = [f"'{c}'" for c in s]
                 chars.append("'\\0'")  # Add null terminator
                 init_str = "{" + ", ".join(chars) + "}"
                 if array_size is None:
@@ -2840,11 +2713,7 @@ class CodeGen:
 
         # Collect dimensions from both array_size and dimensions
         dims = getattr(node, "dimensions", None)
-
-        # Build full dimension list: use array_size for 1D, dimensions for multi-dim
         dim_list = []
-
-        # Build full dimension list from array_size and/or dimensions
         if dims and isinstance(dims, list):
             # Use dimensions list directly (contains all dims)
             dim_list = list(dims)
@@ -2897,13 +2766,6 @@ class CodeGen:
                     )
 
         # Build final name with all dimensions
-        def is_valid_dim(d):
-            if d is None:
-                return False
-            if isinstance(d, list):
-                return any(is_valid_dim(x) for x in d)
-            return isinstance(d, int) and d > 0
-
         dim_str = ""
         for d in dim_list:
             if d is None:
@@ -2955,60 +2817,40 @@ class CodeGen:
         self, struct_name: str, elem_type: str, original_elem_type: str
     ):
         """Generate push, pop, and len helper functions for a dynam type."""
-        # Skip if already generated
         if f"{struct_name}_push" in self._generated_dynam_funcs:
             return
 
         self._ensure_ctri_allocator_helpers()
 
-        # Generate struct definition
-        self._helper_lines.append("typedef struct {")
-        self._helper_lines.append("    " + elem_type + "* data;")
-        self._helper_lines.append("    int size;")
-        self._helper_lines.append("    int capacity;")
-        self._helper_lines.append("} " + struct_name + ";")
-        self._helper_lines.append("")
+        self._helper_lines.extend(
+            f"""typedef struct {{
+    {elem_type}* data;
+    int size;
+    int capacity;
+}} {struct_name};
 
-        # Generate push function
-        self._helper_lines.append(
-            "void "
-            + struct_name
-            + "_push("
-            + struct_name
-            + "* arr, "
-            + elem_type
-            + " val) {"
-        )
-        self._helper_lines.append("    if (arr->size >= arr->capacity) {")
-        self._helper_lines.append("        arr->capacity = arr->capacity ? arr->capacity * 2 : 1;")
-        self._helper_lines.append(
-            f"        arr->data = __ctri_realloc(arr->data, arr->capacity * sizeof({elem_type}));"
-        )
-        self._helper_lines.append("    }")
-        self._helper_lines.append("    arr->data[arr->size++] = val;")
-        self._helper_lines.append("}")
-        self._helper_lines.append("")
+void {struct_name}_push({struct_name}* arr, {elem_type} val) {{
+    if (arr->size >= arr->capacity) {{
+        arr->capacity = arr->capacity ? arr->capacity * 2 : 1;
+        arr->data = __ctri_realloc(arr->data, arr->capacity * sizeof({elem_type}));
+    }}
+    arr->data[arr->size++] = val;
+}}
 
-        # Generate pop function
-        self._helper_lines.append(
-            elem_type + " " + struct_name + "_pop(" + struct_name + "* arr) {"
-        )
-        self._helper_lines.append("    return arr->data[--arr->size];")
-        self._helper_lines.append("}")
-        self._helper_lines.append("")
+{elem_type} {struct_name}_pop({struct_name}* arr) {{
+    return arr->data[--arr->size];
+}}
 
-        # Generate len function
-        self._helper_lines.append(
-            "int " + struct_name + "_len(" + struct_name + "* arr) {"
-        )
-        self._helper_lines.append("    return arr->size;")
-        self._helper_lines.append("}")
-        self._helper_lines.append("")
+int {struct_name}_len({struct_name}* arr) {{
+    return arr->size;
+}}
 
-        # Track generated functions to avoid duplicates
-        self._generated_dynam_funcs.add(f"{struct_name}_push")
-        self._generated_dynam_funcs.add(f"{struct_name}_pop")
-        self._generated_dynam_funcs.add(f"{struct_name}_len")
+""".splitlines()
+        )
+
+        self._generated_dynam_funcs.update(
+            {f"{struct_name}_push", f"{struct_name}_pop", f"{struct_name}_len"}
+        )
 
     def _gen_compound_block(self, node: Compound):
         """Emit a braced block.  Used when a Compound appears as a standalone
@@ -3026,18 +2868,7 @@ class CodeGen:
 
     def _gen_if(self, node: If):
         cond = self._expr(node.cond)
-        # Don't add extra parens if condition is already a comparison (causes warnings)
-        if isinstance(node.cond, Binary) and node.cond.op in (
-            "==",
-            "!=",
-            "<",
-            ">",
-            "<=",
-            ">=",
-        ):
-            self._emit(f"if ({cond}) {{")
-        else:
-            self._emit(f"if ({cond}) {{")
+        self._emit(f"if ({cond}) {{")
         self._indent += 1
         body = node.then_branch
         if isinstance(body, Compound):
@@ -3221,11 +3052,7 @@ class CodeGen:
                     # This is a reassignment to a string (Var or FieldAccess)
                     target_name = self._expr(target)
                     self._ensure_ctri_string_helpers()
-                    if (
-                        isinstance(value, Literal)
-                        and isinstance(value.value, str)
-                        and value.value.startswith('"')
-                    ):
+                    if _is_string_literal(value):
                         self._emit(f"__ctri_free({target_name});")
                         self._emit(f"{target_name} = __ctri_strdup({value.value});")
                         return

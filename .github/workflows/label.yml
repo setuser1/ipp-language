@@ -46,10 +46,10 @@ jobs:
               labels.add('patch');
             }
             if (/\b(doc|documentation|readme|docs)\b/.test(text)) {
-              labels.add('area: documentation');
+              labels.add('documentation');
             }
             if (/\b(test|tests|examples?)\b/.test(text)) {
-              labels.add('area: tests and examples');
+              labels.add('testing');
             }
 
             const desired = [...labels];

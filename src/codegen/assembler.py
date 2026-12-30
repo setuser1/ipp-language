@@ -10,27 +10,8 @@ from typing import List, Optional, Tuple
 X86_INT_REGS = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"]
 X86_FLOAT_REGS = ["xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7"]
 
-SYS_WRITE_X86 = 1
-SYS_READ_X86 = 0
-SYS_OPEN_X86 = 2
-SYS_CLOSE_X86 = 3
-SYS_EXIT_X86 = 60
-
 SUPPORTED_TARGET_ARCH = "x86_64"
 SUPPORTED_OUTPUT_FORMAT = "elf"
-
-
-def emit_syscall(syscall_num: int, args: Optional[List[str]] = None) -> List[str]:
-    """Emit a Linux x86_64 syscall instruction sequence."""
-    if args is None:
-        args = []
-
-    lines = [f"mov rax, {syscall_num}"]
-    for i, arg in enumerate(args[:6]):
-        reg = X86_INT_REGS[i]
-        lines.append(f"mov {reg}, {arg}")
-    lines.append("syscall")
-    return lines
 
 
 def _validate_syntax_support(syntax: str) -> None:
