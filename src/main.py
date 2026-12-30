@@ -166,7 +166,7 @@ def preprocess_source(source, target_arch=None):
 
     # The compiler targets Linux x86_64 only.
     defined_macros["__x86_64__"] = "1"
-    
+
     lines = source.split('\n')
     output_lines = []
     # Stack to track conditional compilation state
@@ -174,12 +174,12 @@ def preprocess_source(source, target_arch=None):
     # - should_include: whether the current block should be included
     # - branch_taken: whether any branch in this #if/#elif/#else chain has already been taken
     condition_stack = []
-    
+
     i = 0
     while i < len(lines):
         line = lines[i]
         stripped = line.strip()
-        
+
         if stripped.startswith('#'):
             # Handle #define
             if stripped.startswith('#define '):
@@ -190,7 +190,7 @@ def preprocess_source(source, target_arch=None):
                     defined_macros[macro_name] = macro_value
                 i += 1
                 continue
-            
+
             # Handle #undef
             if stripped.startswith('#undef '):
                 match = re.match(r'#undef\s+(\w+)$', stripped)
@@ -199,7 +199,7 @@ def preprocess_source(source, target_arch=None):
                     defined_macros.pop(macro_name, None)
                 i += 1
                 continue
-            
+
             # Handle #ifdef
             if stripped.startswith('#ifdef '):
                 macro_name = stripped[7:].strip()
@@ -207,7 +207,7 @@ def preprocess_source(source, target_arch=None):
                 condition_stack.append((is_defined, is_defined))
                 i += 1
                 continue
-            
+
             # Handle #ifndef
             if stripped.startswith('#ifndef '):
                 macro_name = stripped[8:].strip()
@@ -215,7 +215,7 @@ def preprocess_source(source, target_arch=None):
                 condition_stack.append((not is_defined, not is_defined))
                 i += 1
                 continue
-            
+
             # Handle #if
             if stripped.startswith('#if '):
                 condition_expr = stripped[4:].strip()
@@ -223,7 +223,7 @@ def preprocess_source(source, target_arch=None):
                 condition_stack.append((result, result))
                 i += 1
                 continue
-            
+
             # Handle #elif
             if stripped.startswith('#elif '):
                 if condition_stack:
@@ -238,7 +238,7 @@ def preprocess_source(source, target_arch=None):
                         condition_stack[-1] = (False, True)
                 i += 1
                 continue
-            
+
             # Handle #else
             if stripped == '#else':
                 if condition_stack:
@@ -247,14 +247,14 @@ def preprocess_source(source, target_arch=None):
                     condition_stack[-1] = (not branch_taken, True)
                 i += 1
                 continue
-            
+
             # Handle #endif
             if stripped == '#endif':
                 if condition_stack:
                     condition_stack.pop()
                 i += 1
                 continue
-            
+
             # Handle other directives, such as #include and #pragma, by preserving
             # them when the current conditional branch is active.
             should_include = True
@@ -266,82 +266,82 @@ def preprocess_source(source, target_arch=None):
                 output_lines.append(line)
             i += 1
             continue
-        
+
         # Check if we should include this line based on condition stack
         should_include = True
         for include, _ in condition_stack:
             if not include:
                 should_include = False
                 break
-        
+
         if should_include:
             output_lines.append(line)
         i += 1
-    
+
     return '\n'.join(output_lines)
 
 
 def _eval_preprocessor_expr(expr, defined_macros):
     """Evaluate a preprocessor condition expression.
-    
+
     Supports: defined(MACRO), &&, ||, !, comparisons
     """
     import re
-    
+
     # Replace defined(MACRO) with 1 or 0
     def replace_defined(match):
         macro_name = match.group(1)
         return "1" if macro_name in defined_macros else "0"
-    
+
     expr = re.sub(r'defined\s*\(\s*(\w+)\s*\)', replace_defined, expr)
-    
+
     # Simple evaluation - handle basic cases
     expr = expr.strip()
-    
+
     # Handle empty expression
     if not expr:
         return False
-    
+
     # After defined() replacement, evaluate the resulting expression
     # Handle simple values: 1 = True, 0 = False, or check if macro is defined
     if expr == "1":
         return True
     if expr == "0":
         return False
-    
+
     # Handle simple macro name (standalone identifier)
     if re.match(r'^\w+$', expr):
         return expr in defined_macros
-    
+
     # Handle || (or) - lowest precedence, check first
     if '||' in expr:
         parts = expr.split('||', 1)
         left = _eval_preprocessor_expr(parts[0].strip(), defined_macros)
         right = _eval_preprocessor_expr(parts[1].strip(), defined_macros)
         return left or right
-    
+
     # Handle && (and) - medium precedence
     if '&&' in expr:
         parts = expr.split('&&', 1)
         left = _eval_preprocessor_expr(parts[0].strip(), defined_macros)
         right = _eval_preprocessor_expr(parts[1].strip(), defined_macros)
         return left and right
-    
+
     # Handle ! (not) - highest precedence, check last
     if expr.startswith('!'):
         return not _eval_preprocessor_expr(expr[1:].strip(), defined_macros)
-    
+
     # Handle comparisons
     for op in ['==', '!=', '<', '>', '<=', '>=']:
         if op in expr:
             parts = expr.split(op, 1)
             left = parts[0].strip()
             right = parts[1].strip()
-            
+
             # Get values
             left_val = defined_macros.get(left, left)
             right_val = defined_macros.get(right, right)
-            
+
             # Convert to numbers if possible
             try:
                 left_val = int(left_val)
@@ -351,7 +351,7 @@ def _eval_preprocessor_expr(expr, defined_macros):
                 right_val = int(right_val)
             except (ValueError, TypeError):
                 pass
-            
+
             if op == '==':
                 return left_val == right_val
             elif op == '!=':
@@ -364,12 +364,18 @@ def _eval_preprocessor_expr(expr, defined_macros):
                 return left_val <= right_val
             elif op == '>=':
                 return left_val >= right_val
-    
+
     return False
 
 
 def compile_file(path, target_arch=None):
-    """Lex, parse, structure, and generate code for a file."""
+    """Lex, parse, structure, and generate output for a file."""
+    tokens, output, objects, asm_blocks, _ = _compile_file_pipeline(path, target_arch)
+    return tokens, output, objects, asm_blocks
+
+
+def _compile_file_pipeline(path, target_arch=None):
+    """Compile a file and return the pipeline state used by the CLI."""
     with open(path, "r") as f:
         content = f.read()
 
@@ -377,7 +383,7 @@ def compile_file(path, target_arch=None):
 
     # Preprocess source
     content = preprocess_source(content, target_arch)
-    
+
     tokens = lexer.Lexer(content).lex()
     tokens.append(("EOF", "EOF", 0, 0))
 
@@ -385,12 +391,38 @@ def compile_file(path, target_arch=None):
     structor = structure.Structor(ast, content)
     objects = structor.build_from_ast()
 
-    # 🔥 ACTUAL COMPILATION
-    codegen_obj = codegen.CodeGen(ast, structor, source_path=path, target_arch=target_arch)
-    output = codegen_obj.generate()
-    asm_blocks = codegen_obj._asm_blocks
+    try:
+        from revised_codegen import backend, higher, midlevel
+    except ModuleNotFoundError as exc:
+        if exc.name != "llvmlite":
+            raise
+        # llvmlite is not installed. Keep the legacy C generator available.
+        codegen_obj = codegen.CodeGen(
+            ast, structor, source_path=path, target_arch=target_arch
+        )
+        output = codegen_obj.generate()
+        asm_blocks = codegen_obj._asm_blocks
+        return tokens, output, objects, asm_blocks, None
 
-    return tokens, output, objects, asm_blocks
+    prepass = higher.front(
+        ast,
+        source_path=path,
+        preprocess=lambda source: preprocess_source(source, target_arch),
+    )
+    prepass.process(structor)
+    lowerer = midlevel.MidLevelLowerer(prepass.ir_module)
+    for declaration in prepass.ast.declarations:
+        if isinstance(declaration, p.Function):
+            lowerer.lower_function(declaration)
+    output = str(prepass.ir_module.module)
+    asm_blocks = prepass.ir_module.asm_blocks
+    pipeline = {
+        "ir_module": prepass.ir_module,
+        "prepass": prepass,
+        "lowerer": lowerer,
+        "backend": backend,
+    }
+    return tokens, output, objects, asm_blocks, pipeline
 
 
 def validate_includes(source_path, source_content):
@@ -515,7 +547,7 @@ def main():
                     print(token)
                 continue
 
-            tokens, output, objects, asm_blocks = compile_file(path, args.target)
+            tokens, output, objects, asm_blocks, pipeline = _compile_file_pipeline(path, args.target)
 
             # -----------------------------
             # Print mode
@@ -553,19 +585,34 @@ def main():
 
             if args.compile:
                 write_output(c_path, output)
-                # Generate and assemble asm blocks
-                asm_object_files = assembler.assemble_asm_blocks(
-                    asm_blocks,
-                    path,
-                    getattr(args, "target", None),
-                    getattr(args, "format", None),
-                )
                 exe_path_arg = args.output
                 if exe_path_arg and exe_path_arg.endswith(".c"):
                     exe_path_arg = exe_path_arg[:-2]
-                exe_path = assembler.compile_with_gcc(
-                    c_path, exe_path_arg, args.cflags, asm_object_files
-                )
+                if pipeline is not None:
+                    ir_module = pipeline["ir_module"]
+                    backend = pipeline["backend"]
+                    exe_path = exe_path_arg or os.path.splitext(path)[0]
+                    exe_path = backend.build_executable(
+                        ir_module,
+                        exe_path,
+                        source_path=path,
+                        target_arch=getattr(args, "target", None),
+                        output_format=getattr(args, "format", None),
+                        cflags=args.cflags,
+                        asm_blocks=ir_module.asm_blocks,
+                        variadic_functions=ir_module.variadic_functions,
+                    )
+                else:
+                    # Generate and assemble asm blocks for the legacy C path
+                    asm_object_files = assembler.assemble_asm_blocks(
+                        asm_blocks,
+                        path,
+                        getattr(args, "target", None),
+                        getattr(args, "format", None),
+                    )
+                    exe_path = assembler.compile_with_gcc(
+                        c_path, exe_path_arg, args.cflags, asm_object_files
+                    )
                 print(f"Compiled to: {exe_path}")
 
         except FileNotFoundError:

@@ -1,8 +1,8 @@
 import unittest
 
-import higher
-import midlevel
 from optimizer import Optimizer
+
+from revised_codegen import higher, midlevel
 from parser import Binary, Compound, Function, Literal, Program, Return, StructDef
 
 

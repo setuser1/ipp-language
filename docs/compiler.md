@@ -26,13 +26,16 @@ The Hypotenuse Compiler transforms i++ source files into native Linux ELF x86_64
   4 Simulation Pass                 ──▶  constant folding, last-use analysis,
      │                                      robbery validation
      ▼
-  5 Code Generation                 ──▶  .c file  +  .asm files
+  5 Highering (`revised_codegen/higher.py`) ──▶  resolved imports, types, globals
      │
      ▼
-  6 GCC + NASM                      ──▶  object files
+  6 Mid-level Lowering (`revised_codegen/midlevel.py`) ──▶  LLVM IR module
      │
      ▼
-  7 Linker                          ──▶  native ELF binary
+  7 Backend (`revised_codegen/backend.py`) ──▶  LLVM object + runtime C + .asm objects
+     │
+     ▼
+  8 GCC Linker                      ──▶  native ELF binary
 ```
 
 ## Stage Details
@@ -62,16 +65,23 @@ A static analysis pass that performs:
 - Last-use analysis (for `autoremove`)
 - Robbery validation
 
-### 5. Code Generation
+### 5. Highering
 
-Emits `.c` files from the AST and `.asm` files from `asm` blocks.
+The LLVM pipeline lives in `src/revised_codegen/`. `higher.py` resolves `include`, `using`, `expose`, spaces, typedefs, structs, globals, and function declarations into a typed IR module. `imports.py` handles local and PLIB imports. `type_system.py` maps source types to LLVM types.
 
-### 6. GCC + NASM
+### 6. Mid-level Lowering
 
-- GCC compiles the `.c` output
-- NASM assembles each `.asm` block into an object file
+`midlevel.py` lowers the resolved AST into LLVM IR. Strings, arrays, `dynam`, `Alloc`/`Free`, `sizeof`, variadic functions, and inline `asm` blocks are supported. Small runtime helpers live in `runtime.py`.
 
-### 7. Linker
+### 7. Backend
+
+- LLVM emits a native object file from the IR
+- GCC compiles the runtime helpers and variadic shims
+- NASM assembles each `asm` block into an object file
+
+If `llvmlite` is not installed, the CLI falls back to the legacy C generator in `src/codegen/codegen.py`.
+
+### 8. Linker
 
 GCC links all objects into the final native ELF binary. 🎉
 

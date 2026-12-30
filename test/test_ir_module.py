@@ -2,10 +2,10 @@ import unittest
 
 from llvmlite import binding, ir
 
-import higher
 import lexer
-import midlevel
 import parser
+
+from revised_codegen import higher, midlevel
 
 
 def _fn(body, ret_type="int", name="test", params=()):
@@ -197,8 +197,8 @@ class IRModuleTests(unittest.TestCase):
         self.assertIn("sext i32", llvm_ir)
         self.assertIn("getelementptr i8", llvm_ir)
 
-    def test_midlevel_does_not_treat_string_concatenation_as_pointer_offset(self):
-        prepass, lowerer = _lower(
+    def test_midlevel_lowers_string_concatenation_with_runtime_helper(self):
+        llvm_ir = _lowered_ir(
             _fn(
                 [parser.Return(parser.Binary("+", parser.Var("left"), parser.Var("right")))],
                 ret_type="string",
@@ -206,10 +206,8 @@ class IRModuleTests(unittest.TestCase):
                 params=[("string", "left"), ("string", "right")],
             )
         )
-        with self.assertRaisesRegex(
-            midlevel.UnsupportedMidLevelLoweringError, "unsupported binary operator"
-        ):
-            lowerer.lower_function(prepass.ast.declarations[0])
+        self.assertIn('call ptr @"__hyp_strconcat"', llvm_ir)
+        self.assertNotIn("getelementptr i8", llvm_ir)
 
     def test_midlevel_lowers_branches_loops_and_switch(self):
         index = parser.Var("index")

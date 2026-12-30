@@ -10,8 +10,8 @@
 
 | Action                      | Command                                          | Description                                                   |
 | --------------------------- | ------------------------------------------------ | ------------------------------------------------------------- |
-| Install dependencies        | `make install`                                   | Installs `pyflakes`, `pyinstaller`.                           |
-| Run baseline (generates C)  | `make run`                                       | Compiles `test/baseline.ix`, prints generated C to stdout.  |
+| Install dependencies        | `make install`                                   | Installs `pyflakes`, `pyinstaller`, `llvmlite`.              |
+| Run baseline (prints IR)    | `make run`                                       | Compiles `test/baseline.ix`, prints LLVM IR to stdout.      |
 | Compile with GCC            | `python3 src/main.py -c -C "FLAGS" file.ix`   | Compile `.ix` to executable. Use `-C` for extra cflags.     |
 | Print tokens (debug)        | `python3 src/main.py -t test/<file>.ix`        | Lexes the file and prints the token stream.                   |
 | Print structure graph       | `python3 src/main.py -p test/<file>.ix`        | Prints the Callee/Caller/Scope graph.                         |
@@ -38,7 +38,9 @@
 
 ## Project Layout
 
-- **src/** — `lexer.py`, `parser.py`, `structure.py`, `codegen.py`, `optimizer.py`, `struct_layout.py`, `error_msgs.py`, `nasmgen.py`, `assembler.py`, `main.py`
+- **src/** — `lexer.py`, `parser.py`, `structure.py`, `optimizer.py`, `struct_layout.py`, `error_msgs.py`, `nasmgen.py`, `assembler.py`, `main.py`
+- **src/codegen/** — legacy C generator used as fallback
+- **src/revised_codegen/** — LLVM IR pipeline (`higher`, `midlevel`, `backend`, `imports`, `runtime`, type helpers)
 - **iodine/** — Standard library `.ih` files (self-contained, no headers)
 - **test/** — eleven `.ix` examples and a local `.ih` import library
 - **docs/** — Markdown documentation

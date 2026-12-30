@@ -69,7 +69,7 @@ all: install lint build
 # build: build PyInstaller executable
 # ---------------------------------------------------------------
 build: install
-	pyinstaller --onefile --name $(PYINSTALLER_NAME) --add-data "src:src" src/main.py
+	pyinstaller --onefile --name $(PYINSTALLER_NAME) --add-data "src:src" --collect-all llvmlite src/main.py
 
 # ---------------------------------------------------------------
 # build-x86_64-elf: cross-build Linux x86_64 ELF compiler from another host

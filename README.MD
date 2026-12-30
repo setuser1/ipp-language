@@ -8,7 +8,7 @@
 
 j++ is the compiler for **i++ (i++)** — a new systems programming language born out of frustration with C's lack of features and C++'s overwhelming complexity.
 
-i++ compiles to **C + assembly**, uses **GCC and NASM**, and targets **Linux ELF x86_64** natively. It's C-compatible, kinda modern? And designed to be learnable.
+i++ compiles through an **LLVM IR** pipeline to native **Linux ELF x86_64** binaries. It uses **GCC and NASM** for linking and inline assembly, and keeps a legacy C generator as a fallback. It's C-compatible, kinda modern? And designed to be learnable.
 
 > _The future of C and the end of C++_
 

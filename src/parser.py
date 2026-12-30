@@ -2001,7 +2001,7 @@ class Parser:
                 enum_name = self.expect("IDENTIFIER")[1]
                 value = None
                 if self.accept("ASSIGN"):
-                    value = self.parse_expression()
+                    value = self.parse_assignment()
                     if isinstance(value, Literal):
                         lit_val = _cast_literal(value.value)
                         if isinstance(lit_val, int):
@@ -3067,13 +3067,13 @@ class Parser:
                             getattr(type_node, "type_name", "") + f"[{size}]",
                         )
                     self.expect("RBRACKET")
+                self.expect("RPAREN")
                 if self.peek()[0] == "LBRACE":
                     init_list = self.parse_init_list()
                     return CompoundLiteral(
                         lit_type=getattr(type_node, "type_name", ""),
                         elements=init_list.elements,
                     )
-                self.expect("RPAREN")
                 operand = self.parse_unary()  # type: ignore
                 return Cast(  # type: ignore
                     cast_type=getattr(type_node, "type_name", ""),

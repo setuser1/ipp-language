@@ -1,6 +1,6 @@
 import unittest
 
-from type_system import llvm_type, normalize_parameter
+from revised_codegen.type_system import llvm_type, normalize_parameter
 
 
 class TypeSystemTests(unittest.TestCase):

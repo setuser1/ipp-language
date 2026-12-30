@@ -2,7 +2,7 @@ import unittest
 
 from llvmlite import ir
 
-import type_lowering as tl
+from revised_codegen import type_lowering as tl
 
 I8, I32, I64 = ir.IntType(8), ir.IntType(32), ir.IntType(64)
 D, P8, P32 = ir.DoubleType(), ir.PointerType(I8), ir.PointerType(I32)

@@ -2,7 +2,7 @@
 
 from llvmlite import ir
 
-import type_system
+from revised_codegen import type_system
 
 
 def cast_value(value, target_type, unsigned, builder, target_unsigned=None):
