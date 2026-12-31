@@ -1,6 +1,6 @@
 # i++ Compiler Version
 
-**Current version:** `0.020.11`
+**Current version:** `0.022.11`
 
 ## Version format
 
@@ -28,16 +28,16 @@ Build the middle component by concatenating the minor version and the two-digit 
 
 - Major version: `0`
 - Minor version: `0`
-- Language features: `15`
+- Language features: `17`
 - Standard-library modules: `5`
-- Feature count: `15 + 5 = 20`; with the minor digit, the middle component is `020`
+- Feature count: `17 + 5 = 22`; with the minor digit, the middle component is `022`
 - Immediate patches: `11`, written as `11`
 
-**Calculated current version:** `0.020.11`
+**Calculated current version:** `0.022.11`
 
 ### Language features
 
-**15 implemented:**
+**17 implemented:**
 
 1. C11 primitive types
 2. Pointers
@@ -54,6 +54,8 @@ Build the middle component by concatenating the minor version and the two-digit 
 13. Inline assembly using x86_64 Linux NASM blocks
 14. Namespaces, with `space` declarations and `@` access
 15. Selective imports using `using` and `expose`, with used-only insertion
+16. Compile-time constants and functions using `constexpr`
+17. Forced compile-time expressions and functions using `fexpr`
 
 ### Standard library
 

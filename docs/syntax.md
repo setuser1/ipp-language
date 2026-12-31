@@ -236,6 +236,51 @@ int count = len(t);   // count = 3
 
 ---
 
+## Compile-Time Evaluation (`constexpr`, `fexpr`)
+
+### `constexpr` — C++-style compile-time constants
+
+```c
+constexpr int N = 2 + 3 * 4;      // 14
+
+constexpr int square(int x) {
+    return x * x;
+}
+
+constexpr int S = square(7);      // 49
+
+int main(void) {
+    constexpr int local = square(5);  // 25
+    int arr[N];                        // N is replaced by 14
+    return local + S;
+}
+```
+
+- `constexpr` variables must be scalar and must have a compile-time initializer.
+- `constexpr` functions can be called at runtime, and constant calls are evaluated at compile time in other `constexpr`/`fexpr` contexts.
+- The compiler rejects a `constexpr` initializer that depends on runtime values.
+
+### `fexpr` — forced compile-time expressions
+
+```c
+int a = fexpr(10 + 32);           // 42, forced at compile time
+int b = fexpr square(4);          // 16
+
+fexpr int twice(int x) {
+    return x * 2;
+}
+
+int c = twice(21);                // every call is evaluated at compile time
+```
+
+- `fexpr(expr)` or `fexpr expr` forces compile-time evaluation. If the expression is not compile-time evaluable, the compiler stops with an error.
+- `fexpr` on a function checks the body at definition time and requires every call to be compile-time evaluable. A call with a runtime argument stops compilation.
+- `fexpr int x = expr;` declares a forced compile-time scalar variable.
+
+> Compile-time evaluation supports literals, arithmetic, comparisons, logical and bitwise operators, casts, `if`/`else`, `while`, `for`, local variables, and calls to other `constexpr`/`fexpr` functions. I/O and other runtime calls are rejected.
+
+---
+
 ## Inline Assembly (`asm`)
 
 ```c

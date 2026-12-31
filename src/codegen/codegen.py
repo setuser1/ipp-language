@@ -5,6 +5,7 @@ import sys
 from typing import Optional
 
 import error_msgs
+from const_eval import SHADOWED, ConstEvalError, ConstEvaluator, format_value
 from parser import (
     Alloc,
     ArrayAccess,
@@ -24,6 +25,7 @@ from parser import (
     Do,
     ExposeDecl,
     ExprStmt,
+    Fexpr,
     FieldAccess,
     For,
     Free,
@@ -62,6 +64,9 @@ TYPE_MAP = {
 }
 
 DEFAULT_DYNAM_CAPACITY = 4
+
+# Marks a local variable that hides a compile-time constant.
+_CT_RUNTIME = object()
 
 CTRI_ALLOCATOR_HELPERS = """
 #define __CTRI_HEAP_SIZE 4194304
@@ -290,6 +295,10 @@ class CodeGen:
         self._struct_field_types = {}
         # Variable -> struct type mapping: var_name -> struct_type_name
         self._var_struct_types = {}
+        # Compile-time evaluator for constexpr and fexpr
+        self._const_eval = ConstEvaluator()
+        # Lexical scopes for local compile-time values (innermost last)
+        self._ct_scopes = []
 
     def _preprocess_plib_content(self, content: str) -> str:
         """Apply the same preprocessor pass to imported plibs as source files."""
@@ -315,6 +324,12 @@ class CodeGen:
     def generate(self) -> str:
         """Main entry point. Returns generated C code as string."""
         self._lines = []
+        self._const_eval = ConstEvaluator()
+        self._const_eval.register_program(self.ast.declarations)
+        try:
+            self._const_eval.validate_program()
+        except ConstEvalError as exc:
+            raise RuntimeError(f"Compile-time evaluation failed: {exc}")
 
         # First, collect plib info and process imports (which populates _top_level_lib_functions)
         self._gen_imports()
@@ -574,6 +589,9 @@ class CodeGen:
         if node is None:
             return ""
 
+        if isinstance(node, Fexpr):
+            return self._eval_forced(node.expr, "fexpr expression")
+
         if isinstance(node, Literal):
             val = node.value
             if isinstance(val, str):
@@ -599,6 +617,9 @@ class CodeGen:
             return str(val)
 
         if isinstance(node, Var):
+            ct_value, ct_found = self._ct_lookup(node.name)
+            if ct_found:
+                return format_value(ct_value)
             scoped_var = self._scoped_var_imports.get(node.name)
             if scoped_var and self._current_function_name != scoped_var[0]:
                 return scoped_var[2]
@@ -686,6 +707,13 @@ class CodeGen:
             return f"({left}, {right})"
 
         if isinstance(node, Call):
+            if (
+                isinstance(node.callee, Var)
+                and node.callee.name in self._const_eval.fexpr_functions
+            ):
+                return self._eval_forced(
+                    node, f"call to fexpr function '{node.callee.name}'"
+                )
             callee = ""
             if isinstance(node.callee, FieldAccess):
                 method_name = node.callee.field_name
@@ -2523,6 +2551,10 @@ class CodeGen:
 
         old_in_global = self._in_global_scope
         self._in_global_scope = False
+        self._ct_push_scope()
+        for p in node.params:
+            if p[0] != "...":
+                self._ct_record(p[1], _CT_RUNTIME)
 
         try:
             if isinstance(node.body, Compound):
@@ -2532,17 +2564,97 @@ class CodeGen:
                 self._gen_node(node.body)
         finally:
             self._current_function_name = old_function_name
+            self._ct_pop_scope()
         self._indent -= 1
         self._emit("}")
         self._emit("")  # blank line after function
 
         self._in_global_scope = old_in_global
 
+    def _ct_push_scope(self):
+        """Enter a new lexical scope for local compile-time values."""
+        self._ct_scopes.append({})
+
+    def _ct_pop_scope(self):
+        """Leave the current lexical scope."""
+        if self._ct_scopes:
+            self._ct_scopes.pop()
+
+    def _ct_record(self, name: str, value):
+        """Record a local name as a compile-time value or a runtime variable."""
+        if self._in_global_scope or not self._ct_scopes:
+            return
+        self._ct_scopes[-1][name] = value
+
+    def _ct_lookup(self, name: str):
+        """Resolve a name to (value, True) or (None, False) when not constant."""
+        for scope in reversed(self._ct_scopes):
+            if name in scope:
+                value = scope[name]
+                if value is _CT_RUNTIME:
+                    return None, False
+                return value, True
+        if name in self._const_eval.constants:
+            return self._const_eval.constants[name], True
+        return None, False
+
+    def _ct_env(self) -> dict:
+        """Build the visible compile-time environment for evaluation."""
+        env = {}
+        for scope in self._ct_scopes:
+            for name, value in scope.items():
+                env[name] = SHADOWED if value is _CT_RUNTIME else value
+        return env
+
+    def _eval_forced(self, expr, label: str) -> str:
+        """Evaluate an expression at compile time or stop compilation."""
+        try:
+            value = self._const_eval.evaluate(expr, self._ct_env())
+        except ConstEvalError as exc:
+            raise RuntimeError(f"{label} is not compile-time evaluable: {exc}")
+        return format_value(value)
+
+    def _gen_constexpr_declaration(self, node: Declaration, typ: str, kind: str):
+        """Emit a constexpr/fexpr scalar variable after compile-time evaluation."""
+        if (
+            node.var_type.startswith("dynam ")
+            or node.var_type == "string"
+            or getattr(node, "array_size", None) is not None
+            or getattr(node, "dimensions", None)
+        ):
+            raise RuntimeError(
+                f"{kind} variable '{node.name}' must have a scalar type, not '{node.var_type}'"
+            )
+        if node.initializer is None:
+            raise RuntimeError(f"{kind} variable '{node.name}' requires an initializer")
+        try:
+            value = self._const_eval.evaluate(node.initializer, self._ct_env())
+        except ConstEvalError as exc:
+            raise RuntimeError(
+                f"{kind} variable '{node.name}' is not compile-time evaluable: {exc}"
+            )
+        if self._in_global_scope:
+            self._const_eval.constants[node.name] = value
+        else:
+            self._ct_record(node.name, value)
+        literal = format_value(value)
+        if "*" in typ:
+            self._emit(f"{typ} const {node.name} = {literal};")
+        else:
+            self._emit(f"const {typ} {node.name} = {literal};")
+
     def _gen_declaration(self, node: Declaration):
         original_type = node.var_type  # Keep original for special types
         typ = self._map_type(node.var_type)
         name = node.name
         array_size = getattr(node, "array_size", None)
+        if getattr(node, "is_constexpr", False):
+            return self._gen_constexpr_declaration(node, typ, "constexpr")
+        if getattr(node, "is_fexpr", False):
+            return self._gen_constexpr_declaration(node, typ, "fexpr")
+
+        # A local declaration hides any compile-time constant with the same name.
+        self._ct_record(name, _CT_RUNTIME)
 
         # Handle dynam arrays: generate as struct-based dynamic array with helper functions
         if original_type.startswith("dynam "):
@@ -2852,6 +2964,18 @@ int {struct_name}_len({struct_name}* arr) {{
             {f"{struct_name}_push", f"{struct_name}_pop", f"{struct_name}_len"}
         )
 
+    def _gen_scoped_body(self, body):
+        """Emit a branch or loop body inside its own compile-time scope."""
+        self._ct_push_scope()
+        try:
+            if isinstance(body, Compound):
+                for stmt in body.stmts:
+                    self._gen_node(stmt)
+            else:
+                self._gen_node(body)
+        finally:
+            self._ct_pop_scope()
+
     def _gen_compound_block(self, node: Compound):
         """Emit a braced block.  Used when a Compound appears as a standalone
         statement rather than as a function body (which is handled inline)."""
@@ -2861,8 +2985,10 @@ int {struct_name}_len({struct_name}* arr) {{
             return
         self._emit("{")
         self._indent += 1
+        self._ct_push_scope()
         for stmt in node.stmts:
             self._gen_node(stmt)
+        self._ct_pop_scope()
         self._indent -= 1
         self._emit("}")
 
@@ -2870,21 +2996,12 @@ int {struct_name}_len({struct_name}* arr) {{
         cond = self._expr(node.cond)
         self._emit(f"if ({cond}) {{")
         self._indent += 1
-        body = node.then_branch
-        if isinstance(body, Compound):
-            for stmt in body.stmts:
-                self._gen_node(stmt)
-        else:
-            self._gen_node(body)
+        self._gen_scoped_body(node.then_branch)
         self._indent -= 1
         if node.else_branch is not None:
             self._emit("} else {")
             self._indent += 1
-            if isinstance(node.else_branch, Compound):
-                for stmt in node.else_branch.stmts:
-                    self._gen_node(stmt)
-            else:
-                self._gen_node(node.else_branch)
+            self._gen_scoped_body(node.else_branch)
             self._indent -= 1
             self._emit("}")
         else:
@@ -2908,12 +3025,7 @@ int {struct_name}_len({struct_name}* arr) {{
 
         self._emit(f"while ({cond}) {{")
         self._indent += 1
-        body = node.body
-        if isinstance(body, Compound):
-            for stmt in body.stmts:
-                self._gen_node(stmt)
-        else:
-            self._gen_node(body)
+        self._gen_scoped_body(node.body)
         self._indent -= 1
         self._emit("}")
 
@@ -2921,16 +3033,12 @@ int {struct_name}_len({struct_name}* arr) {{
         cond = self._expr(node.cond)
         self._emit("do {")
         self._indent += 1
-        body = node.body
-        if isinstance(body, Compound):
-            for stmt in body.stmts:
-                self._gen_node(stmt)
-        else:
-            self._gen_node(body)
+        self._gen_scoped_body(node.body)
         self._indent -= 1
         self._emit(f"}} while ({cond});")
 
     def _gen_for(self, node: For):
+        self._ct_push_scope()
         init_parts = []
         first_type = None
         if node.init is not None:
@@ -2943,6 +3051,7 @@ int {struct_name}_len({struct_name}* arr) {{
                         else:
                             typ = ""
                         name = stmt.name
+                        self._ct_record(name, _CT_RUNTIME)
                         if stmt.initializer is not None:
                             if typ:
                                 init_parts.append(
@@ -2963,6 +3072,7 @@ int {struct_name}_len({struct_name}* arr) {{
                 first_type = self._map_type(node.init.var_type)
                 typ = first_type
                 name = node.init.name
+                self._ct_record(name, _CT_RUNTIME)
                 if node.init.initializer is not None:
                     init_parts.append(
                         f"{typ} {name} = {self._expr(node.init.initializer)}"
@@ -2986,14 +3096,10 @@ int {struct_name}_len({struct_name}* arr) {{
 
         self._emit(f"for ({init_str}; {cond_str}; {post_str}) {{")
         self._indent += 1
-        body = node.body
-        if isinstance(body, Compound):
-            for stmt in body.stmts:
-                self._gen_node(stmt)
-        else:
-            self._gen_node(body)
+        self._gen_scoped_body(node.body)
         self._indent -= 1
         self._emit("}")
+        self._ct_pop_scope()
 
     def _gen_return(self, node: Return):
         if node.expr is not None:
@@ -3076,18 +3182,16 @@ int {struct_name}_len({struct_name}* arr) {{
         expr = self._expr(node.expr)
         self._emit(f"switch ({expr}) {{")
         self._indent += 1
+        self._ct_push_scope()
         for case_val, body in node.cases:
             if case_val is None:
                 self._emit("default:")
             else:
                 self._emit(f"case {self._expr(case_val)}:")
             self._indent += 1
-            if isinstance(body, Compound):
-                for stmt in body.stmts:
-                    self._gen_node(stmt)
-            else:
-                self._gen_node(body)
+            self._gen_scoped_body(body)
             self._indent -= 1
+        self._ct_pop_scope()
         self._indent -= 1
         self._emit("}")
 
@@ -3178,6 +3282,7 @@ int {struct_name}_len({struct_name}* arr) {{
 
     def _gen_alloc(self, node: Alloc):
         mapped_type = self._map_type(node.alloc_type)
+        self._ct_record(node.name, _CT_RUNTIME)
         if node.count is not None:
             self._ensure_ctri_allocator_helpers()
             count_expr = self._expr(node.count)

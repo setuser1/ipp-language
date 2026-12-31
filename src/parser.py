@@ -80,6 +80,8 @@ class Function(Node):
     name: str  # Function identifier
     params: List[Tuple[str, str]]  # (type, name) parameter list
     body: Node  # Function body (Compound)
+    is_constexpr: bool = False  # constexpr function
+    is_fexpr: bool = False  # fexpr (forced) function
 
 
 @dataclass
@@ -108,6 +110,8 @@ class Declaration(Node):
         None  # Optional array size for declarations like char temp[32]
     )
     dimensions: Optional[List] = None  # For multi-dimensional arrays like int arr[2][3]
+    is_constexpr: bool = False  # constexpr variable
+    is_fexpr: bool = False  # fexpr (forced) variable
 
 
 @dataclass
@@ -411,6 +415,13 @@ class Comma(Node):
     right: Node
 
 
+@dataclass
+class Fexpr(Node):
+    """Forced compile-time expression: fexpr(expr)."""
+
+    expr: Node
+
+
 # ============================================================
 # Recursive-Descent Parser
 # ============================================================
@@ -445,6 +456,8 @@ _TYPE_TOKENS = (
     "STRING",
     "BOOLEAN",
     "DYNAM",
+    "CONSTEXPR",
+    "FEXPR",
 )
 _BASE_TYPE_TOKENS = (
     "INT",
@@ -557,14 +570,36 @@ class Parser:
                 break
         return typ
 
+    def _tag_decl(self, decl: Declaration, qualifier: Optional[str]) -> Declaration:
+        """Attach constexpr/fexpr flags to a declaration node."""
+        if qualifier == "constexpr":
+            decl.is_constexpr = True
+        elif qualifier == "fexpr":
+            decl.is_fexpr = True
+        return decl
+
+    def _is_fexpr_decl_start(self) -> bool:
+        """Return True when fexpr starts a declaration rather than an expression."""
+        if self.i + 1 >= len(self.tokens):
+            return False
+        nxt = self.tokens[self.i + 1]
+        if nxt[0] in _TYPE_TOKENS or nxt[0] in ("CONST", "VOLATILE", "IDENTIFIER"):
+            if nxt[0] == "IDENTIFIER" and self.i + 2 < len(self.tokens):
+                after = self.tokens[self.i + 2]
+                return after[0] in ("IDENTIFIER", "MULTIPLY", "LBRACKET")
+            return True
+        return False
+
     def _make_decl_list(self, decls: List[Declaration]) -> Compound:
         """Create a synthetic declaration list that is not a lexical block."""
         node = Compound(decls)  # type: ignore[arg-type]
         setattr(node, "_is_decl_list", True)
         return node
 
-    def _parse_local_declaration(self) -> Node:
+    def _parse_local_declaration(self, decl_qualifier: Optional[str] = None) -> Node:
         """Parse a local variable declaration inside a function."""
+        if decl_qualifier is None and self.peek()[0] in ("CONSTEXPR", "FEXPR"):
+            decl_qualifier = self.advance()[1]
         # Handle qualifiers before base type: volatile string*, const int*
         qualifiers = []
         while self.peek()[0] in ("CONST", "VOLATILE"):
@@ -684,7 +719,11 @@ class Parser:
         elif self.peek()[0] == "LBRACE":
             init = self.parse_init_list()
 
-        decls = [Declaration(typ, name, init, array_size, full_dims)]
+        decls = [
+            self._tag_decl(
+                Declaration(typ, name, init, array_size, full_dims), decl_qualifier
+            )
+        ]
 
         while self.accept("COMMA"):
             extra_name = self.expect("IDENTIFIER")[1]
@@ -693,7 +732,11 @@ class Parser:
                 extra_init = self.parse_assignment()
             elif self.peek()[0] == "LBRACE":
                 extra_init = self.parse_init_list()
-            decls.append(Declaration(typ, extra_name, extra_init))
+            decls.append(
+                self._tag_decl(
+                    Declaration(typ, extra_name, extra_init), decl_qualifier
+                )
+            )
 
         self.expect("SEMICOLON")
 
@@ -853,7 +896,12 @@ class Parser:
             self.expect("SEMICOLON")
             return Alloc(alloc_type, name, count, byte_size, init)
 
-        if t[0] in _TYPE_TOKENS or t[0] == "IDENTIFIER":
+        decl_qualifier = None
+        if t[0] in ("CONSTEXPR", "FEXPR"):
+            decl_qualifier = self.advance()[1]
+            t = self.peek()
+
+        if decl_qualifier or t[0] in _TYPE_TOKENS or t[0] == "IDENTIFIER":
             if t[0] == "IDENTIFIER" and t[1] not in self._typedefs:
                 next_tok = (
                     self.tokens[self.i + 1] if self.i + 1 < len(self.tokens) else None
@@ -975,9 +1023,16 @@ class Parser:
                             break
 
                 if self.peek()[0] == "LBRACE":
-                    return Function(typ, name, params, self.parse_compound())
+                    fn = Function(typ, name, params, self.parse_compound())
+                    if decl_qualifier == "constexpr":
+                        fn.is_constexpr = True
+                    elif decl_qualifier == "fexpr":
+                        fn.is_fexpr = True
+                    return fn
                 self.expect("SEMICOLON")
-                return Declaration(f"{typ} (prototype)", name, None)
+                return self._tag_decl(
+                    Declaration(f"{typ} (prototype)", name, None), decl_qualifier
+                )
 
             # Global variable
             array_size = None
@@ -1005,7 +1060,12 @@ class Parser:
                 full_dims = sizes if len(sizes) > 1 else sizes
 
             init = self.parse_assignment() if self.accept("ASSIGN") else None
-            decls = [Declaration(typ, name, init, array_size, full_dims)]  # type: ignore[arg-type]
+            decls = [
+                self._tag_decl(
+                    Declaration(typ, name, init, array_size, full_dims),  # type: ignore[arg-type]
+                    decl_qualifier,
+                )
+            ]
             while self.accept("COMMA"):
                 extra_name = self.expect("IDENTIFIER")[1]
                 # Handle multi-dimensional array in comma-separated list
@@ -1034,12 +1094,15 @@ class Parser:
                 extra_full_dims = extra_sizes if extra_sizes else None
                 extra_init = self.parse_assignment() if self.accept("ASSIGN") else None
                 decls.append(
-                    Declaration(  # type: ignore[arg-type]
-                        typ,
-                        extra_name,
-                        extra_init,
-                        extra_array_size,  # type: ignore[arg-type]
-                        extra_full_dims,  # type: ignore[arg-type]
+                    self._tag_decl(
+                        Declaration(  # type: ignore[arg-type]
+                            typ,
+                            extra_name,
+                            extra_init,
+                            extra_array_size,  # type: ignore[arg-type]
+                            extra_full_dims,  # type: ignore[arg-type]
+                        ),
+                        decl_qualifier,
                     )
                 )
             self.expect("SEMICOLON")
@@ -2057,6 +2120,13 @@ class Parser:
             self.advance()
             t = self.peek()
 
+        # Handle compile-time qualifiers on local declarations.
+        if t[0] == "CONSTEXPR":
+            self.advance()
+            return self._parse_local_declaration("constexpr")
+        if t[0] == "FEXPR" and self._is_fexpr_decl_start():
+            self.advance()
+            return self._parse_local_declaration("fexpr")
         # Handle type declarations (including size_t and system types like mode_t, uid_t, etc.)
         if t[0] in _BASE_TYPE_TOKENS:
             return self._parse_local_declaration()
@@ -2810,6 +2880,14 @@ class Parser:
             self.advance()
             operand = self.parse_unary()  # type: ignore
             return Unary(op="&", operand=operand, prefix=True)  # type: ignore
+        if token[0] == "FEXPR":
+            self.advance()
+            if self.accept("LPAREN"):
+                operand = self.parse_expression()
+                self.expect("RPAREN")
+            else:
+                operand = self.parse_unary()  # type: ignore
+            return Fexpr(operand)  # type: ignore
         return self.parse_postfix()
 
     def _is_assignment_rhs(self) -> bool:

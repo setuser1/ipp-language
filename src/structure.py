@@ -12,6 +12,7 @@ from parser import (
     For,
     Return,
     ExprStmt,
+    Fexpr,
     Assignment,
     Binary,
     Unary,
@@ -767,7 +768,7 @@ class Structor:
         elif isinstance(node, ParserInclude):
             self._walk_include(node, scope)
         elif isinstance(
-            node, (Assignment, Binary, Unary, Call, ArrayAccess, Var, Literal)
+            node, (Assignment, Binary, Unary, Call, ArrayAccess, Var, Literal, Fexpr)
         ):
             self._walk_expr(node, scope)
         elif isinstance(node, StructDef):
@@ -860,6 +861,8 @@ class Structor:
         Returns the constant-folded value when it can be determined,
         or None otherwise.
         """
+        if isinstance(node, Fexpr):
+            return self._walk_expr(node.expr, scope)
         if isinstance(node, Call):
             self._walk_call(node, scope)
             return None

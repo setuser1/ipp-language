@@ -57,6 +57,19 @@ Raised by the **simulation pass**.
 
 ---
 
+## Compile-Time Evaluation Errors
+
+Raised while evaluating `constexpr` and `fexpr` constructs.
+
+| Error                                                              | Cause                                              |
+| ------------------------------------------------------------------ | -------------------------------------------------- |
+| `constexpr variable 'x' is not compile-time evaluable: ...`         | Initializer uses runtime values                    |
+| `fexpr expression is not compile-time evaluable: ...`               | `fexpr` expression uses runtime values             |
+| `call to fexpr function 'f' is not compile-time evaluable: ...`     | A forced function is called with runtime arguments |
+| `fexpr/constexpr function 'f' is not compile-time evaluable: ...`   | Function body uses runtime-only statements or calls|
+
+---
+
 ## File Errors
 
 | Error                           | Cause                      |

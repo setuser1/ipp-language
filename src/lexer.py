@@ -64,6 +64,9 @@ Tokens = [
     ("EXPOSE", re.compile(r"\bexpose\b")),
     ("SPACE", re.compile(r"\bspace\b")),
     ("AS", re.compile(r"\bas\b")),
+    # COMPILE-TIME EVALUATION KEYWORDS
+    ("CONSTEXPR", re.compile(r"\bconstexpr\b")),
+    ("FEXPR", re.compile(r"\bfexpr\b")),
     # ASM KEYWORD
     ("ASM", re.compile(r"\basm\b")),
     # DATA TYPES
