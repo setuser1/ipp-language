@@ -6,6 +6,7 @@ import unittest
 
 import lexer
 import parser
+import structurer
 
 from revised_codegen import backend, higher, midlevel
 
@@ -55,6 +56,24 @@ class LLVMPipelineTests(unittest.TestCase):
                     self.assertEqual(result.returncode, expected_rc, result.stderr)
                     if expected_output is not None:
                         self.assertIn(expected_output, result.stdout)
+
+    def test_structurer_core_output_feeds_llvm_pipeline(self):
+        source = """
+int helper(int value) { return value + 1; }
+int main() { return helper(4); }
+"""
+        ast = parser.Parser(
+            lexer.Lexer(source).lex() + [("EOF", "EOF", 0, 0)]
+        ).parse_program()
+        core = structurer.Structurer(ast).structure()
+        prepass = higher.front(core)
+        prepass.process()
+        lowerer = midlevel.MidLevelLowerer(prepass.ir_module)
+        for declaration in prepass.ast.declarations:
+            if isinstance(declaration, parser.Function):
+                lowerer.lower_function(declaration)
+        llvm_ir = str(prepass.ir_module.module)
+        self.assertIn('call i32 @"helper"(i32 4)', llvm_ir)
 
     def test_plib_imports_and_variadic_lowering(self):
         prepass, _, _ = _compile_path("test/test_at_namespace.ix")

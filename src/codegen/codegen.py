@@ -235,9 +235,16 @@ def _is_numeric_literal(node):
 
 
 class CodeGen:
-    def __init__(self, ast, structor, layouts=None, source_path=None, target_arch=None):
-        self.ast = ast
-        self.structor = structor
+    def __init__(self, ast, structor=None, layouts=None, source_path=None, target_arch=None):
+        from structurer import CoreProgram
+
+        self.core = ast if isinstance(ast, CoreProgram) else None
+        if self.core is not None:
+            self.ast = self.core.source_program
+            self.structor = None
+        else:
+            self.ast = ast
+            self.structor = structor
         self.layouts = layouts or {}
         self.source_path = source_path  # path to source file for plib lookup
         self.target_arch = target_arch
@@ -1273,7 +1280,7 @@ class CodeGen:
 
     def _gen_imports(self):
         """Generate import-related code (includes, exposes)."""
-        if self.structor is None:
+        if self.structor is None and self.core is None:
             for decl in self.ast.declarations:
                 if isinstance(decl, Include):
                     self._collect_include(decl)
@@ -1288,8 +1295,12 @@ class CodeGen:
             elif isinstance(decl, Define):
                 self._collected_includes.add(decl.directive)
 
-        imports = self.structor.get_imports()
-        exposes = self.structor.get_exposes()
+        if self.core is not None:
+            imports = self.core.imports
+            exposes = self.core.exposes
+        else:
+            imports = self.structor.get_imports()
+            exposes = self.structor.get_exposes()
 
         local_imports = []
         alias_map = {}  # alias -> lib_name
@@ -1635,12 +1646,16 @@ class CodeGen:
 
     def _resolve_scoped_var_import(self, owner, symbol):
         """Return the generated C name for an intra-file variable import."""
-        if self.structor is None:
+        if self.core is not None:
+            objects = self.core.scoped_symbols
+            owner_node = objects.get(f"{owner}::{symbol}")
+            program_node = objects.get(f"program::{symbol}")
+        elif self.structor is not None:
+            objects = getattr(self.structor, "objects", {})
+            owner_node = objects.get(f"{owner}::{symbol}")
+            program_node = objects.get(f"program::{symbol}")
+        else:
             return None
-
-        objects = getattr(self.structor, "objects", {})
-        owner_node = objects.get(f"{owner}::{symbol}")
-        program_node = objects.get(f"program::{symbol}")
         if owner_node is None or not getattr(owner_node, "is_variable", False):
             return None
 

@@ -135,6 +135,19 @@ def _parse_plib(path: str, preprocess):
     return ast_parser.Parser(tokens).parse_program()
 
 
+def _mark_plib_nodes(node):
+    """Tag library declarations so the structurer marks them as library."""
+    if not isinstance(node, ast_parser.Node):
+        return
+    node._from_plib = True
+    if isinstance(node, ast_parser.Program):
+        for child in node.declarations:
+            _mark_plib_nodes(child)
+    elif isinstance(node, ast_parser.SpaceDecl):
+        for child in node.declarations:
+            _mark_plib_nodes(child)
+
+
 def _iter_child_nodes(node):
     if node is None or not isinstance(node, ast_parser.Node):
         return
@@ -324,6 +337,7 @@ def resolve_ast(
             plib_ast = copy.deepcopy(preloaded[key])
         else:
             plib_ast = _parse_plib(path, preprocess)
+        _mark_plib_nodes(plib_ast)
         prefix = _basename(lib_name)
         lib = _Lib(ref=lib_name, prefix=prefix, path=path, ast=plib_ast)
         libs_by_path[normalized_path] = lib

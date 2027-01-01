@@ -192,6 +192,12 @@ class front:
     """Semantic prepass that prepares an IR handoff."""
 
     def __init__(self, ast, source_path=None, resolved=None, preprocess=None):
+        from structurer import CoreProgram
+
+        if isinstance(ast, CoreProgram):
+            if resolved is None:
+                resolved = ast.resolution
+            ast = ast.program
         self.ast = ast
         self.original_ast = ast
         self.source_path = source_path

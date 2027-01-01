@@ -17,10 +17,10 @@ The Hypotenuse Compiler transforms i++ source files into native Linux ELF x86_64
   1 Lexer          (lexer.py)       ──▶  token stream
      │
      ▼
-  2 Parser         (parser.py)      ──▶  AST (expressions only)
+  2 Parser         (parser.py)      ──▶  partial AST (syntax only)
      │
      ▼
-  3 Structurer     (structure.py)   ──▶  Callee/Caller/Scope graph
+  3 Structurer     (structurer.py)  ──▶  flat Caller/Callee graph and clean core output
      │
      ▼
   4 Simulation Pass                 ──▶  constant folding, last-use analysis,
@@ -48,14 +48,11 @@ Tokenizes the source file into a flat `(type, value)` token stream. Handles comm
 
 Builds an **AST** from the token stream using a recursive-descent parser with full operator precedence. Covers expressions, statements, declarations, functions, structs, for/while/if, and more.
 
-### 3. Structurer (`structure.py`)
+### 3. Structurer (`structurer.py`)
 
-Walks the AST and builds a **Callee/Caller/Scope graph** — the internal representation of all variables, functions, and their relationships. Scope rules:
+The parser produces a partial AST that records syntax only. The structurer resolves it through a flat caller/callee relationship graph: Caller 0 is the program, Caller/Callee 1 is `main`, and every line is a directed relationship that records its source location and scope context. Line targets use `&&` chains (every point must resolve) and `&` scoped points (`scope & item`). Shared nodes are reused by numeric ID, and the worklist stops expansion at recursive calls, cycles, and runtime boundaries such as external or library calls.
 
-- `program` — root scope
-- `Function` — named child scope
-- `For` — anonymous `for_N` child scope (init declaration scoped to loop)
-- `If` / `While` / `Compound` — share enclosing scope
+The structurer evaluates `constexpr` and `fexpr` values during structuring and turns them into literals. It rebuilds a clean core output (`CoreProgram`) with resolved runtime call nodes that store the final symbol, signature, and type. Codegen and assembly emission consume only that core output; they do not read the relationship graph. The graph is lookup metadata used during resolution, not a caller/callee hierarchy.
 
 ### 4. Simulation Pass
 

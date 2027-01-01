@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "cod
 
 import lexer
 import parser as p
-import structure
+import structurer
 import assembler
 import codegen
 import nasmgen
@@ -104,46 +104,30 @@ def print_tokens(tokens):
 
 
 def print_objects(objects):
-    """Pretty-print the Callee/Caller graph objects grouped by scope."""
-    from structure import Callee, Caller, callee_value_display_parts
+    """Pretty-print the flat Caller/Callee relationship graph."""
+    from structurer import Caller
 
-    by_scope = {}
-    for obj in objects:
-        scope_name = obj.scope.name
-        by_scope.setdefault(scope_name, []).append(obj)
-
-    print("\n\u250c\u2500 Scope Graph " + "\u2500" * 40 + "\u2510")
-    for scope_name, nodes in by_scope.items():
-        parent = nodes[0].scope.parent
-        parent_str = f"  (parent: {parent.name})" if parent else ""
-        print("\u2502")
-        print(f"\u2502  scope: {scope_name}{parent_str}")
-
-        for node in nodes:
-            if isinstance(node, Callee):
-                if node.var_type and "*" in node.var_type:
-                    kind = node.var_type
-                elif node.is_library:
-                    kind = "library"
-                elif not node.is_variable:
-                    kind = "function"
-                else:
-                    kind, _ = callee_value_display_parts(node.value)
-
+    print("\n\u250c\u2500 Structurer Graph " + "\u2500" * 40 + "\u2510")
+    for node in objects:
+        if isinstance(node, Caller):
+            scope = ".".join(node.scope_path) if node.scope_path else node.scope
+            print(
+                f"\u2502  Caller {node.id}: {node.name!r} (scope: {scope})"
+            )
+            for line in node.lines:
+                resolved = ", ".join(str(item) for item in line.resolved_ids)
+                boundary = f" boundary={line.boundary}" if line.boundary else ""
                 print(
-                    f"\u2502    Callee  {node.name!r:<20} "
-                    f"kind={kind:<12} value={repr(node.value)}"
+                    f"\u2502    {line.target}  resolved=[{resolved}]"
+                    f"{boundary}"
                 )
-
-            elif isinstance(node, Caller):
-                callee_name = node.dependencies[0][0].name if node.dependencies else "?"
-                args = node.dependencies[0][1] if node.dependencies else []
-                args_str = ", ".join(repr(a) for a in args)
-
-                print(
-                    f"\u2502    Caller  {node.name!r:<20} -> {callee_name}({args_str})"
-                )
-
+        else:
+            signature = f" signature={node.signature!r}" if node.signature else ""
+            runtime = " runtime" if getattr(node, "is_runtime", False) else ""
+            print(
+                f"\u2502  Callee {node.id}: {node.name!r} "
+                f"kind={node.kind}{signature}{runtime}"
+            )
     print("\u2502")
     print("\u2514" + "\u2500" * 54 + "\u2518")
 
@@ -388,8 +372,14 @@ def _compile_file_pipeline(path, target_arch=None):
     tokens.append(("EOF", "EOF", 0, 0))
 
     ast = p.Parser(tokens).parse_program()
-    structor = structure.Structor(ast, content)
-    objects = structor.build_from_ast()
+    structurer_obj = structurer.Structurer(
+        ast,
+        source_path=path,
+        preprocess=lambda source: preprocess_source(source, target_arch),
+    )
+    core = structurer_obj.structure()
+    objects = structurer_obj.graph_nodes()
+    asm_blocks = core.asm_blocks
 
     try:
         from revised_codegen import backend, higher, midlevel
@@ -398,18 +388,17 @@ def _compile_file_pipeline(path, target_arch=None):
             raise
         # llvmlite is not installed. Keep the legacy C generator available.
         codegen_obj = codegen.CodeGen(
-            ast, structor, source_path=path, target_arch=target_arch
+            core, source_path=path, target_arch=target_arch
         )
         output = codegen_obj.generate()
-        asm_blocks = codegen_obj._asm_blocks
         return tokens, output, objects, asm_blocks, None
 
     prepass = higher.front(
-        ast,
+        core,
         source_path=path,
-        preprocess=lambda source: preprocess_source(source, target_arch),
+        resolved=core.resolution,
     )
-    prepass.process(structor)
+    prepass.process()
     lowerer = midlevel.MidLevelLowerer(prepass.ir_module)
     for declaration in prepass.ast.declarations:
         if isinstance(declaration, p.Function):

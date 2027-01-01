@@ -17,7 +17,7 @@ make install
 # Compile a i++ source file
 python3 src/main.py hello.ix
 
-# Debug: view tokens and scope graph
+# Debug: view tokens
 python3 src/main.py -t hello.ix
 
 # Print structure graph

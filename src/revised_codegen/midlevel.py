@@ -1407,11 +1407,14 @@ class MidLevelLowerer:
 
     def _lower_call(self, node, context):
         callee = node.callee
+        resolved_call = getattr(node, "resolved_call", None)
         if isinstance(callee, parser.FieldAccess):
             if callee.field_name in ("push", "pop", "len", "remove"):
                 return self._lower_dynam_method(node, callee, context)
         if isinstance(callee, parser.Var):
             name = callee.name
+            if resolved_call is not None and resolved_call.symbol:
+                name = resolved_call.symbol
             if name == "len":
                 return self._lower_len_call(node, context)
             if name == "va_start":
@@ -1731,6 +1734,12 @@ class MidLevelLowerer:
                 name = callee.name
             elif isinstance(callee, parser.LibAccess):
                 name = callee.symbol
+            resolved_call = getattr(node, "resolved_call", None)
+            if resolved_call is not None:
+                if resolved_call.symbol:
+                    name = resolved_call.symbol
+                if resolved_call.result_type:
+                    return self._resolve_source_type(resolved_call.result_type)
             if name == "len":
                 return "int"
             if name == "va_arg" and len(node.args) == 2 and isinstance(
