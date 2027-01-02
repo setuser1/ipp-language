@@ -1,11 +1,12 @@
+import os
+import subprocess
+import tempfile
 import unittest
+from unittest import mock
 
-import assembler
-import nasmgen
+from codegen import assembler
 import parser as p
-from assembler import _expand_write_call as assembler_write_call
 from lexer import Lexer
-from nasmgen import _expand_write_call as nasmgen_write_call
 
 
 def parse_source(source: str):
@@ -16,9 +17,10 @@ def parse_source(source: str):
 
 class WriteSyscallTests(unittest.TestCase):
     def test_x86_write_uses_syscall(self):
-        for expand in (assembler_write_call, nasmgen_write_call):
-            with self.subTest(module=expand.__module__):
-                self.assertEqual(expand("bl _write"), ["mov rax, 1", "syscall"])
+        self.assertEqual(
+            assembler._expand_write_call("bl _write"),
+            ["mov rax, 1", "syscall"],
+        )
 
 
 class AsmSyntaxValidationTests(unittest.TestCase):
@@ -64,15 +66,12 @@ class AsmSyntaxValidationTests(unittest.TestCase):
 class BackendConfigTests(unittest.TestCase):
     def test_backend_targets_x86_64_elf(self):
         self.assertEqual(assembler.get_asm_config("x86_64_linux"), (False, "elf64"))
-        self.assertEqual(nasmgen.get_asm_config("x86_64_linux"), (False, "elf64"))
 
     def test_backend_rejects_arm_and_macho(self):
-        for config in (assembler.get_asm_config, nasmgen.get_asm_config):
-            with self.subTest(module=config.__module__):
+        for syntax in ("arm64_linux", "arm64_macho"):
+            with self.subTest(syntax=syntax):
                 with self.assertRaises(ValueError):
-                    config("arm64_linux")
-                with self.assertRaises(ValueError):
-                    config("arm64_macho")
+                    assembler.get_asm_config(syntax)
 
     def test_assembler_rejects_unsupported_cli_values(self):
         with self.assertRaises(ValueError):
@@ -81,8 +80,55 @@ class BackendConfigTests(unittest.TestCase):
             assembler.get_asm_config(None, output_format="macho")
 
 
+class MergedNasmGenerationTests(unittest.TestCase):
+    def test_assemble_asm_blocks_emits_safe_parameter_and_len_code(self):
+        source = """asm void print(string text) {
+    syntax x86_64_linux
+    section .text
+    mov rax, 1
+    mov rdi, 1
+    mov rsi, text
+    mov rdx, len(text)
+    syscall
+}
+
+int main() {
+    return 0;
+}
+"""
+        program = parse_source(source)
+        asm_blocks = [
+            declaration
+            for declaration in program.declarations
+            if isinstance(declaration, p.AsmBlock)
+        ]
+        self.assertEqual(len(asm_blocks), 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            source_path = os.path.join(tmp, "inline_asm.ix")
+            fake_result = subprocess.CompletedProcess(["nasm"], 0, "", "")
+            with mock.patch.object(
+                assembler.shutil, "which", return_value="/usr/bin/nasm"
+            ), mock.patch.object(
+                assembler.subprocess, "run", return_value=fake_result
+            ) as run:
+                objects = assembler.assemble_asm_blocks([asm_blocks[0]], source_path)
+            self.assertEqual(objects, [os.path.join(tmp, "print.o")])
+            run.assert_called_once()
+            generated_path = os.path.join(tmp, "print.s")
+            with open(generated_path, "r", encoding="utf-8") as handle:
+                generated = handle.read()
+        self.assertIn("section .text", generated)
+        self.assertIn("global print", generated)
+        self.assertIn("print:", generated)
+        self.assertIn("sub rsp, 16", generated)
+        self.assertIn("mov [rbp-8], rdi", generated)
+        self.assertIn("mov rsi, [rbp-8]", generated)
+        self.assertIn("mov r10, [rbp-8]", generated)
+        self.assertIn("je .hyp_len_done_0", generated)
+        self.assertIn("    ret", generated)
+
+
 def _preprocess_source(source):
-    import os
     import sys
 
     src_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src"))

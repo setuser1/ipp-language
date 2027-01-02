@@ -64,7 +64,7 @@ Attach source line and column data from parser tokens where available. Do not le
 
 - [ ] **Step 4: Re-run the structurer tests**
 
-Run: `PYTHONPATH=src:src/codegen python -m unittest discover -s test -p 'test_structurer.py' -v`
+Run: `PYTHONPATH=src python -m unittest discover -s test -p 'test_structurer.py' -v`
 
 Expected: PASS. Update tests that inspect parser nodes in the core tree.
 
@@ -101,7 +101,7 @@ Delete `imports.resolve_ast` from `higher.front.process`. Remove name-based fall
 
 - [ ] **Step 4: Run focused tests**
 
-Run: `PYTHONPATH=src:src/codegen python -m unittest discover -s test -p 'test_structurer.py' -v` and `test_llvm_pipeline.py`.
+Run: `PYTHONPATH=src python -m unittest discover -s test -p 'test_structurer.py' -v` and `test_llvm_pipeline.py`.
 
 Expected: PASS.
 
@@ -143,7 +143,7 @@ Update `test_ir_module.py` helpers to build core nodes or build `CoreProgram` fr
 
 - [ ] **Step 5: Verify the LLVM pipeline**
 
-Run: `PYTHONPATH=src:src/codegen python -m unittest discover -s test -p 'test_llvm_pipeline.py' -v`
+Run: `PYTHONPATH=src python -m unittest discover -s test -p 'test_llvm_pipeline.py' -v`
 
 Expected: PASS.
 
@@ -159,7 +159,7 @@ git commit -m "Consume only core output in the LLVM emitter"
 **Files:**
 - Delete: `src/codegen/codegen.py`
 - Modify: `src/main.py`
-- Move: `src/codegen/assembler.py` and `src/codegen/nasmgen.py` (inline assembly helpers used by the CLI and backend)
+- Move: `src/codegen/assembler.py` (inline assembly helpers used by the CLI and backend; `nasmgen.py` is merged into it)
 - Review: `src/codegen/optimizer.py`
 - Modify: `src/revised_codegen/higher.py`
 - Modify: `src/revised_codegen/midlevel.py`
@@ -178,7 +178,7 @@ Run the CLI in a subprocess with `llvmlite` blocked from import. Assert a clear 
 
 - [ ] **Step 2: Remove the fallback branch and legacy imports from `main.py`**
 
-Delete `import codegen` and the `ModuleNotFoundError` fallback. Import `llvmlite` once in `main.py` and raise a clear `RuntimeError` if it is missing. Move the inline assembly modules to a shared location and update `backend.py` and `main.py` imports.
+Delete `import codegen` and the `ModuleNotFoundError` fallback. Import `llvmlite` once in `main.py` and raise a clear `RuntimeError` if it is missing. Move the inline assembly module to a shared location and update `backend.py` and `main.py` imports.
 
 - [ ] **Step 3: Delete legacy generator code and dead metadata**
 
@@ -228,7 +228,7 @@ Update `docs/compiler.md`, `AGENTS.md`, and `docs/errors.md` to describe one pip
 - [ ] **Step 4: Run full validation**
 
 Run:
-`PYTHONPATH=src:src/codegen python -m unittest discover -s test -p 'test_*.py' -v`
+`PYTHONPATH=src python -m unittest discover -s test -p 'test_*.py' -v`
 `python -m pyflakes src test`
 `git diff --check`
 

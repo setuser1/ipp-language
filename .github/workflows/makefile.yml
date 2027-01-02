@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      PYTHONPATH: src:src/codegen
+      PYTHONPATH: src
 
     steps:
       - name: Check out source

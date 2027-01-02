@@ -54,6 +54,32 @@ class PreprocessorTests(unittest.TestCase):
         self.assertIn("ordinary_defined_branch", output)
         self.assertIn("#include <stdio.h>", output)
 
+    def test_main_import_resolves_codegen_package(self):
+        root = Path(__file__).resolve().parent.parent
+        environment = os.environ.copy()
+        environment["PYTHONPATH"] = str(root / "src")
+        script = (
+            "import main; "
+            "import codegen; "
+            "from codegen import assembler; "
+            "print(codegen.__file__); "
+            "print(main.assembler is assembler, assembler.__name__)"
+        )
+
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=root,
+            env=environment,
+            capture_output=True,
+            text=True,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[0].endswith("codegen/__init__.py"))
+        self.assertEqual(lines[1], "True codegen.assembler")
+
     def test_cli_rejects_unsupported_target_and_format(self):
         root = Path(__file__).resolve().parent.parent
         main_path = root / "src" / "main.py"

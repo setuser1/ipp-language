@@ -189,7 +189,7 @@ def build_executable(
     asm_objects = []
     if asm_blocks:
         try:
-            import assembler
+            from codegen import assembler
         except ImportError as exc:
             raise BackendError(f"assembler module not available: {exc}") from exc
         try:

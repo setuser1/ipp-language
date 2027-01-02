@@ -2,15 +2,10 @@ import argparse
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "codegen"))
-
-
 import lexer
 import parser as p
 import structurer
-import assembler
-import codegen
-import nasmgen
+from codegen import assembler, codegen
 
 
 def parse_args():
@@ -550,7 +545,7 @@ def main():
             # -----------------------------
             if args.asm:
                 for asm_block in asm_blocks:
-                    nasmgen.print_asm_block(asm_block)
+                    assembler.print_asm_block(asm_block)
                 continue
 
             # -----------------------------

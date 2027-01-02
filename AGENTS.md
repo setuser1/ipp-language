@@ -41,7 +41,7 @@
 - **src/** — `lexer.py`, `parser.py`, `structurer.py`, `const_eval.py`, `struct_layout.py`, `error_msgs.py`, `main.py`
 - **structurer.py** — flat Caller/Callee graph and clean core output for codegen
 - **structure.py** — shared struct and typedef metadata
-- **src/codegen/** — legacy C generator used as fallback
+- **src/codegen/** — legacy C generator and inline assembly helpers (NASM generation, assembly, linking)
 - **src/revised_codegen/** — LLVM IR pipeline (`higher`, `midlevel`, `backend`, `imports`, `runtime`, type helpers)
 - **iodine/** — Standard library `.ih` files (self-contained, no headers)
 - **test/** — eleven `.ix` examples and a local `.ih` import library
